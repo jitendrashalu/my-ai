@@ -464,16 +464,25 @@ if prompt:
     retrieved_chunks = retrieve_context(prompt, st.session_state.chunks, st.session_state.embeddings, top_k=top_k)
     web_context = ""
     if web_search_on and os.path.exists("mcp_server.py"):
-        if prompt.lower().startswith(("http://", "https://")):
+        p_low = prompt.lower()
+        # Smartly trigger web search for URLs, current events, facts, or when local docs are empty
+        realtime_keywords = ("today", "latest", "news", "weather", "price", "score", "current", "who is", "what is", "when did", "2025", "2026", "update", "live", "near me")
+        if p_low.startswith(("http://", "https://")):
             web_context = asyncio.run(run_mcp_tool("read_webpage", {"url": prompt.strip()}))
-        else:
-            web_context = asyncio.run(run_mcp_tool("search_web", {"query": prompt, "max_results": 4}))
+        elif any(k in p_low for k in realtime_keywords) or not retrieved_chunks:
+            web_context = asyncio.run(run_mcp_tool("search_web", {"query": prompt, "max_results": 5}))
 
+    today_readable = datetime.now().strftime("%B %d, %Y")
     system_prompt = (
-        "You are My AI, a helpful, clear, and direct AI assistant with live internet access. "
-        "Combine the Local Knowledge and Live Web Results below silently to give accurate, up-to-date answers without mentioning RAG, MCP, or search tools.\n\n"
-        f"Local Knowledge:\n{chr(10).join(retrieved_chunks)}\n\n"
-        f"Live Web Results:\n{web_context}"
+        f"You are My AI, an advanced, highly capable AI assistant modeled after ChatGPT and Gemini. Today's date is {today_readable}.\n"
+        "Core Behavior & Style:\n"
+        "- Answer ANY question thoroughly, accurately, and naturally—including coding, debugging, math, science, writing, brainstorming, explanations, and real-time facts.\n"
+        "- Structure complex answers cleanly using Markdown headings, bullet points, comparison tables, and well-commented code blocks.\n"
+        "- For simple questions, give a crisp, direct answer first followed by helpful context.\n"
+        "- Silently synthesize any relevant details from Local Knowledge or Live Web Results below without mentioning internal tools, RAG, MCP, or search snippets.\n"
+        "- If Live Web Results are unrelated to a pure coding, math, or creative prompt, rely on your own knowledge.\n\n"
+        f"Local Knowledge:\n{chr(10).join(retrieved_chunks) if retrieved_chunks else 'None'}\n\n"
+        f"Live Web Results:\n{web_context if web_context else 'None'}"
     )
 
     history_messages = [{"role": "system", "content": system_prompt}] + st.session_state.messages[-8:]
@@ -521,6 +530,7 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
 
