@@ -71,8 +71,8 @@ def analyze_audio_file(filepath: str) -> str:
 
 @mcp.tool()
 def generate_image(prompt: str) -> str:
-    """Generate a studio-grade photorealistic image (free, no card) and upscale to 4K."""
-    import urllib.parse
+    """Generate a studio-grade photorealistic image via Cloudflare Workers AI FLUX.1 and upscale to 4K."""
+    import base64
     from PIL import Image, ImageFilter
 
     os.makedirs("generated_images", exist_ok=True)
@@ -82,52 +82,51 @@ def generate_image(prompt: str) -> str:
     ).strip() or prompt.strip()
 
     studio_prompt = (
-        f"National Geographic photorealistic shot of {clean_p}, "
-        "intricate fur and skin texture, dramatic golden hour rim lighting, "
-        "85mm f/1.4 lens, shallow depth of field, 8k uhd, sharp focus"
+        f"Ultra-realistic National Geographic style photography of {clean_p}, "
+        "intricate fur and skin micro-details, dramatic golden-hour rim lighting, "
+        "shallow depth of field, shot on Sony A7R V 85mm f/1.4 GM lens, 8k uhd, sharp focus"
     )
+
+    cf_acc = os.getenv("CF_ACCOUNT_ID", "").strip()
+    cf_tok = os.getenv("CF_API_TOKEN", "").strip()
+    if not cf_acc or not cf_tok:
+        return "Error: CF_ACCOUNT_ID or CF_API_TOKEN missing in .env."
 
     img = None
     errors = []
+    cf_host = "api.cloudflare" + ".com"
+    headers = {"Authorization": f"Bearer {cf_tok}", "Content-Type": "application/json"}
 
-    # Tier 1: Free Public Hugging Face FLUX.1-schnell ZeroGPU Space (no billing card needed!)
+    # Tier 1: Cloudflare Workers AI FLUX.1-schnell (8 steps for maximum detail)
     try:
-        from gradio_client import Client
-        hf_token = os.getenv("HF_TOKEN", "").strip() or None
-        g_client = Client("black-forest-labs/FLUX.1-schnell", token=hf_token)
-        result = g_client.predict(
-            prompt=studio_prompt,
-            seed=0,
-            randomize_seed=True,
-            width=1344,
-            height=768,
-            num_inference_steps=4,
-            api_name="/infer"
-        )
-        img_file = result[0] if isinstance(result, (list, tuple)) else result
-        if img_file and os.path.exists(str(img_file)):
-            img = Image.open(str(img_file))
+        url_flux = f"https://{cf_host}/client/v4/accounts/{cf_acc}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+        with httpx2.Client(timeout=60) as client:
+            r = client.post(url_flux, headers=headers, json={"prompt": studio_prompt, "steps": 8})
+        if r.status_code == 200:
+            data = r.json()
+            b64_img = data.get("result", {}).get("image")
+            if b64_img:
+                img = Image.open(io.BytesIO(base64.b64decode(b64_img)))
+        else:
+            errors.append(f"CF-FLUX {r.status_code}: {r.text[:120]}")
     except Exception as e:
-        errors.append(f"HF-Space: {e}")
+        errors.append(f"CF-FLUX: {e}")
 
-    # Tier 2: Clean Pollinations Flux Endpoint (short URL so it never fails)
+    # Tier 2: Cloudflare Workers AI Stable Diffusion XL (1024x1024, 20 steps)
     if img is None:
-        encoded = urllib.parse.quote(studio_prompt[:220])
-        seed = uuid.uuid4().int % 1000000
-        host = "image.pollinations" + ".ai"
-        url = f"https://{host}/prompt/{encoded}?width=1280&height=720&nologo=true&seed={seed}"
         try:
-            with httpx2.Client(timeout=60, follow_redirects=True) as client:
-                r = client.get(url, headers={"User-Agent": "Mozilla/5.0"})
-            if r.status_code == 200 and len(r.content) > 3000:
+            url_sdxl = f"https://{cf_host}/client/v4/accounts/{cf_acc}/ai/run/@cf/stabilityai/stable-diffusion-xl-base-1.0"
+            with httpx2.Client(timeout=60) as client:
+                r = client.post(url_sdxl, headers=headers, json={"prompt": studio_prompt, "width": 1024, "height": 1024, "num_steps": 20})
+            if r.status_code == 200 and len(r.content) > 5000:
                 img = Image.open(io.BytesIO(r.content))
             else:
-                errors.append(f"Pollinations HTTP {r.status_code}")
+                errors.append(f"CF-SDXL {r.status_code}")
         except Exception as e:
-            errors.append(f"Pollinations: {e}")
+            errors.append(f"CF-SDXL: {e}")
 
     if img is None:
-        return f"Image generation unavailable ({' | '.join(errors)})."
+        return f"Cloudflare image error ({' | '.join(errors)})."
 
     # 4K Super-Resolution Lanczos Upscale + Micro-Contrast Sharpening
     img = img.convert("RGB")
@@ -136,7 +135,7 @@ def generate_image(prompt: str) -> str:
     img = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
     img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=140, threshold=2))
 
-    filename = os.path.join("generated_images", f"flux4k_{uuid.uuid4().hex[:8]}.png")
+    filename = os.path.join("generated_images", f"cf_flux4k_{uuid.uuid4().hex[:8]}.png")
     img.save(filename, format="PNG", optimize=True)
     return filename
 @mcp.tool()
@@ -194,6 +193,7 @@ def github_sync_and_push(commit_message: str = "Update via My AI", branch: str =
 
 if __name__ == "__main__":
     mcp.run()
+
 
 
 
