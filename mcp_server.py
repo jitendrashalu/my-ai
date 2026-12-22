@@ -8,8 +8,8 @@ from PIL import Image, ImageFilter
 from mcp.server.mcpserver import MCPServer
 
 if os.path.exists(".env"):
-    with open(".env", "r", encoding="utf-8-sig") as f:
-        for line in f:
+    with open(".env", "rb") as fb: lines = fb.read().replace(b"\x00", b"").decode("utf-8", errors="ignore").splitlines()
+    for line in lines:
             if "=" in line and not line.strip().startswith("#"):
                 k, v = line.strip().split("=", 1)
                 os.environ[k] = v
@@ -193,6 +193,7 @@ def github_sync_and_push(commit_message: str = "Update via My AI", branch: str =
 
 if __name__ == "__main__":
     mcp.run()
+
 
 
 

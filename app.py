@@ -428,7 +428,7 @@ if submission:
         if saved_audio:
             st.toast(f"Transcribed audio: {', '.join(os.path.basename(a) for a in saved_audio)}")
 
-    prompt = submission.text.strip() if submission.text else None
+    if submission.text and submission.text.strip(): prompt = submission.text.strip()
     if not prompt:
         if attached_image_path:
             prompt = "Describe and analyze this image in detail."
@@ -507,5 +507,6 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
