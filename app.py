@@ -30,7 +30,7 @@ st.markdown("""
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
-    #MainMenu, footer, div[data-testid="stToolbar"], div[data-testid="stStatusWidget"] {
+    #MainMenu, footer, div[data-testid="stToolbar"], div[data-testid="stStatusWidget"], div[data-testid="stAppDeployButton"], button[kind="header"] {
         visibility: hidden;
         height: 0;
     }
@@ -518,6 +518,7 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
 
