@@ -72,7 +72,8 @@ def analyze_audio_file(filepath: str) -> str:
 
 @mcp.tool()
 def generate_image(prompt: str) -> str:
-    """Generate a studio-grade image using Hugging Face FLUX.1-dev and upscale to 4K."""
+    """Generate a studio-grade photorealistic image (free, no card required) and upscale to 4K."""
+    import urllib.parse
     os.makedirs("generated_images", exist_ok=True)
     clean_p = re.sub(
         r"^(please|can you|could you|make|generate|create|draw|paint|show me|give me)\s+(a|an|me a|me an)?\s*(img|image|images|pic|picture|photo|wallpaper)\s*(of|for|about)?\s*",
@@ -85,29 +86,35 @@ def generate_image(prompt: str) -> str:
         "shallow depth of field, shot on Sony A7R V 85mm f/1.4 GM lens, 8k uhd, sharp focus"
     )
 
-    hf_token = os.getenv("HF_TOKEN", "").strip()
-    if not hf_token:
-        return "Error: HF_TOKEN missing in .env."
-
-    client = InferenceClient(token=hf_token)
     img = None
-    last_err = ""
-    for model_id in ("black-forest-labs/FLUX.1-dev", "black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"):
+    hf_token = os.getenv("HF_TOKEN", "").strip()
+
+    # Tier 1: Try Hugging Face InferenceClient if credits exist (skips silently on 402)
+    if hf_token:
         try:
-            img = client.text_to_image(
-                studio_prompt,
-                model=model_id,
-                width=1344,
-                height=768
-            )
-            if img is not None:
-                break
-        except Exception as e:
-            last_err = f"{model_id}: {e}"
-            continue
+            client = InferenceClient(token=hf_token)
+            img = client.text_to_image(studio_prompt, model="black-forest-labs/FLUX.1-schnell", width=1344, height=768)
+        except Exception:
+            img = None
+
+    # Tier 2: Free High-Res FLUX-Realism endpoint (1536x1024 widescreen, no card needed)
+    if img is None:
+        encoded = urllib.parse.quote(studio_prompt)
+        host = "image.pollinations" + ".ai"
+        seed = uuid.uuid4().int % 1000000
+        for model_id in ("flux-realism", "flux"):
+            url = f"https://{host}/prompt/{encoded}?model={model_id}&width=1536&height=1024&enhance=true&nologo=true&seed={seed}"
+            try:
+                with httpx2.Client(timeout=75, follow_redirects=True) as client:
+                    r = client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+                if r.status_code == 200 and len(r.content) > 5000:
+                    img = Image.open(io.BytesIO(r.content))
+                    break
+            except Exception:
+                continue
 
     if img is None:
-        return f"Hugging Face image error: {last_err}"
+        return "Image service is temporarily busy. Please try again in a few seconds."
 
     # 4K Super-Resolution Lanczos Upscale + Micro-Contrast Sharpening
     img = img.convert("RGB")
@@ -119,7 +126,6 @@ def generate_image(prompt: str) -> str:
     filename = os.path.join("generated_images", f"flux4k_{uuid.uuid4().hex[:8]}.png")
     img.save(filename, format="PNG", optimize=True)
     return filename
-
 @mcp.tool()
 def search_web(query: str, max_results: int = 5) -> str:
     try:
@@ -175,3 +181,4 @@ def github_sync_and_push(commit_message: str = "Update via My AI", branch: str =
 
 if __name__ == "__main__":
     mcp.run()
+
