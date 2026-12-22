@@ -337,7 +337,13 @@ if not st.session_state.messages:
     </div>
     """, unsafe_allow_html=True)
 
-    c_pad1, c_up, c_gh, c_pad2 = st.columns([0.8, 2, 2, 0.8])
+    c_up, c_img, c_gh = st.columns(3)
+    with c_img:
+        with st.popover("🎨 Create Image", use_container_width=True):
+            direct_img_prompt = st.text_input("Describe your image", placeholder="e.g. Jungle king lion atop a rocky hill at sunset")
+            if st.button("✨ Generate 4K Image", use_container_width=True, type="primary") and direct_img_prompt:
+                st.session_state.direct_img_prompt = f"generate image of {direct_img_prompt.strip()}"
+                st.rerun()
     with c_up:
         with st.popover("📎 Upload Document", use_container_width=True):
             quick_files = st.file_uploader("Select PDF, TXT, or MD", type=["pdf", "txt", "md"], accept_multiple_files=True, key="main_uploader")
@@ -372,7 +378,7 @@ with st.bottom:
     with bar_mic:
         voice_audio = st.audio_input("🎙️", label_visibility="collapsed")
 
-prompt = None
+prompt = st.session_state.pop("direct_img_prompt", None)
 if voice_audio is not None:
     audio_bytes = voice_audio.getvalue()
     audio_hash = hash(audio_bytes)
@@ -501,4 +507,5 @@ if prompt:
             )
         except Exception:
             pass
+
 

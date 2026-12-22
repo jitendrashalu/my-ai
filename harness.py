@@ -46,7 +46,7 @@ class AIHarness:
         except Exception as e:
             return f"Tool '{tool_name}' error: {e}"
 
-    def plan_actions(self, prompt: str, has_docs: bool, has_image: bool, has_attachment: bool) -> Dict[str, Any]:
+    def plan_actions(self, prompt: str, has_docs: bool, has_image: bool, has_attachment: bool, history: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         """Stage 1: Intelligent Intent & Tool Routing Planner."""
         p_low = prompt.lower().strip()
         clean_low = re.sub(r"^(please|can you|could you|hey my ai|my ai)[,\s]+", "", p_low).strip()
@@ -67,7 +67,16 @@ class AIHarness:
             plan["intent"] = "github_inspect"
             plan["tools"].append(("github_list_repos", {}))
 
-        # Broad natural image generation matcher (catches "make a img", "generate image", "draw", "pic of", etc.)
+        # Follow-up confirmation matcher ("yes make", "make it", "yes generate", "do it")
+        followup_triggers = ("yes make", "yes generate", "yes draw", "yes create", "make it", "generate it", "draw it", "create it", "yes please make")
+        if any(clean_low == t or clean_low.startswith(t + " ") for t in followup_triggers) and history and len(history) >= 2:
+            prev_assistant = next((m["content"] for m in reversed(history[:-1]) if m.get("role") == "assistant" and m.get("content")), "")
+            if prev_assistant:
+                plan["intent"] = "image_generation"
+                plan["tools"].append(("generate_image", {"prompt": prev_assistant[:500]}))
+                return plan
+
+        # Broad natural image generation matcher
         img_pattern = r"(\b(img|image|images|pic|picture|photo|wallpaper|illustration|artwork|portrait|poster|logo)\b|\b(draw|paint|sketch|render)\b|^(make|create|generate)\s+(a|an|me\s+a|me\s+an)\s+(?!summary|list|table|code|script|plan|notes|file|folder|report|essay|story|poem|function|class|app))"
         if re.search(img_pattern, clean_low):
             plan["intent"] = "image_generation"
@@ -129,7 +138,7 @@ class AIHarness:
 
         # 1. Plan
         has_docs = bool(rag_retriever_fn)
-        plan = self.plan_actions(prompt, has_docs, bool(attached_image_path), bool(attachment_context))
+        plan = self.plan_actions(prompt, has_docs, bool(attached_image_path), bool(attachment_context), history=history)
         trace.intent = plan["intent"]
         trace.tools_planned = [t[0] for t in plan["tools"]]
 
@@ -215,6 +224,7 @@ class AIHarness:
 
         stream = ollama.chat(model=active_model, messages=messages, stream=True)
         return trace, stream
+
 
 
 
