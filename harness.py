@@ -203,17 +203,19 @@ class AIHarness:
                 yield {"message": {"content": msg}}
             return trace, img_gen()
 
-        # Prepare clean message history for Ollama
+        # Prepare clean message history for Ollama (attach images ONLY when using vision model)
         active_model = self.vision_model if attached_image_path else self.model_name
         messages = [{"role": "system", "content": system_prompt}]
-        for m in history[-8:]:
+        for idx, m in enumerate(history[-8:]):
             entry = {"role": m["role"], "content": m["content"]}
-            if m.get("image_path") and os.path.exists(m["image_path"]):
+            is_last_turn = (idx == len(history[-8:]) - 1)
+            if attached_image_path and is_last_turn and m.get("image_path") and os.path.exists(m["image_path"]):
                 entry["images"] = [m["image_path"]]
             messages.append(entry)
 
         stream = ollama.chat(model=active_model, messages=messages, stream=True)
         return trace, stream
+
 
 
 
