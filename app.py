@@ -1,19 +1,18 @@
 ﻿import os
 import re
+import io
 import sys
 import glob
 import json
 import uuid
-import asyncio
-import io
 import base64
+import asyncio
 from datetime import datetime, date
 import numpy as np
 import streamlit as st
 import ollama
 from pypdf import PdfReader
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from harness import AIHarness
 
 INDEX_FILE = "knowledge_base.npz"
 HISTORY_FILE = "chat_history.json"
@@ -21,7 +20,6 @@ DEFAULT_MODEL = "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF"
 
 st.set_page_config(page_title="My AI", page_icon="✨", layout="centered", initial_sidebar_state="expanded")
 
-# ChatGPT & Gemini-Inspired Motion-Flow CSS
 st.markdown("""
 <style>
     @import url('https://googleapis.com');
@@ -48,7 +46,6 @@ st.markdown("""
         padding-bottom: 6.5rem;
     }
 
-    /* Sidebar polish like ChatGPT / Gemini */
     section[data-testid="stSidebar"] {
         border-right: 1px solid rgba(148, 163, 184, 0.14);
     }
@@ -129,7 +126,6 @@ st.markdown("""
         font-weight: 400;
     }
 
-    /* Main glass buttons */
     .main div.stButton > button, div[data-testid="stPopover"] > button, a[data-testid="stBaseLinkButton-secondary"] {
         border-radius: 14px !important;
         border: 1px solid rgba(148, 163, 184, 0.22) !important;
@@ -170,7 +166,6 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# --- Persistent Chat History Helpers ---
 def load_all_chats() -> dict:
     if os.path.exists(HISTORY_FILE):
         try:
@@ -188,7 +183,6 @@ def create_new_chat():
     st.session_state.current_chat_id = str(uuid.uuid4())[:8]
     st.session_state.messages = []
 
-# --- RAG & MCP Helpers ---
 def smart_chunk(text, max_chars=800, overlap=150):
     text = re.sub(r"\s+", " ", text).strip()
     sentences = re.split(r"(?<=[.!?]) +", text)
@@ -241,15 +235,6 @@ def retrieve_context(query, chunks, embeddings, top_k=5):
     top_indices = np.argsort(sims)[::-1][:top_k]
     return [chunks[i] for i in top_indices]
 
-async def run_mcp_tool(tool_name: str, arguments: dict):
-    server_params = StdioServerParameters(command=sys.executable, args=["mcp_server.py"], cwd=os.getcwd())
-    async with stdio_client(server_params) as (read, write):
-        async with ClientSession(read, write) as session:
-            await session.initialize()
-            result = await session.call_tool(tool_name, arguments=arguments)
-            return result.content[0].text if result.content else ""
-
-# --- Session State Init ---
 if "chunks" not in st.session_state:
     st.session_state.chunks, st.session_state.embeddings = build_or_load_index()
 if "all_chats" not in st.session_state:
@@ -259,7 +244,7 @@ if "current_chat_id" not in st.session_state:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# --- ChatGPT & Gemini-Style Sidebar (New Chat + Previous Chats) ---
+# --- ChatGPT & Gemini-Style Sidebar ---
 with st.sidebar:
     st.markdown("### ✨ My AI")
     if st.button("＋  New Chat", use_container_width=True, type="primary"):
@@ -312,25 +297,29 @@ with st.sidebar:
     st.divider()
     with st.expander("⚙️ Settings"):
         model_name = st.text_input("Chat Model", value=DEFAULT_MODEL)
-        vision_model = st.text_input("Vision Model (for images)", value="moondream")
+        vision_model = st.text_input("Vision Model", value="moondream")
         top_k = st.slider("Memory depth", 2, 10, 5)
         web_search_on = st.toggle("Real-Time Web Search", value=True)
         voice_reply_on = st.toggle("🎙️ Spoken Voice Replies", value=True)
+        reasoning_on = st.toggle("🧠 Deep Reasoning", value=True)
+        show_trace = st.toggle("🔍 Show Harness Trace", value=False)
         st.divider()
         hf_ds = st.text_input("HF Dataset ID", placeholder="e.g. fka/awesome-chatgpt-prompts")
         hf_col = st.text_input("Text Column", value="prompt")
         hf_rows = st.number_input("Rows to stream", min_value=10, max_value=2000, value=100, step=50)
         if st.button("🤗 Stream & Index Dataset", use_container_width=True) and hf_ds:
+            h_tmp = AIHarness(model_name=model_name)
             with st.spinner("Streaming from Hugging Face..."):
-                asyncio.run(run_mcp_tool("ingest_hf_dataset", {"dataset_name": hf_ds.strip(), "text_column": hf_col.strip(), "max_rows": int(hf_rows)}))
+                asyncio.run(h_tmp.execute_mcp_tool("ingest_hf_dataset", {"dataset_name": hf_ds.strip(), "text_column": hf_col.strip(), "max_rows": int(hf_rows)}))
                 st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
             st.rerun()
         st.link_button("Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
         if st.button("Sync to GitHub", use_container_width=True):
-            asyncio.run(run_mcp_tool("github_sync_and_push", {"commit_message": "Add New Chat & Previous Chats sidebar"}))
+            h_tmp = AIHarness(model_name=model_name)
+            asyncio.run(h_tmp.execute_mcp_tool("github_sync_and_push", {"commit_message": "Sync My AI"}))
             st.rerun()
 
-# --- Top Quick Bar when inside an active chat ---
+# --- Top Quick Bar ---
 if st.session_state.messages:
     t_col1, t_col2 = st.columns([5, 1.3])
     with t_col2:
@@ -338,7 +327,7 @@ if st.session_state.messages:
             create_new_chat()
             st.rerun()
 
-# --- Animated Motion-Flow Welcome Screen ---
+# --- Welcome Screen ---
 if not st.session_state.messages:
     st.markdown("""
     <div class="hero-wrap">
@@ -361,7 +350,7 @@ if not st.session_state.messages:
     with c_gh:
         st.link_button("🌐 Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
 
-# --- Conversation Stream ---
+# --- Conversation History ---
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         if msg.get("image_path") and os.path.exists(msg["image_path"]):
@@ -369,6 +358,7 @@ for msg in st.session_state.messages:
         if msg.get("content"):
             st.markdown(msg["content"])
 
+# --- Unified Bottom Bar (File Attachment + Chat + Voice) ---
 with st.bottom:
     bar_chat, bar_mic = st.columns([8.5, 1.5], vertical_alignment="bottom")
     with bar_chat:
@@ -394,10 +384,12 @@ if voice_audio is not None:
             prompt = recognizer.recognize_google(audio_data).strip()
             st.toast(f"🎙️ Heard: {prompt}")
         except Exception as e:
-            st.toast(f"Voice input error: {e}")
+            st.toast(f"Voice error: {e}")
+
 attached_image_path = None
 agent_attachment_context = ""
 if submission:
+    harness_helper = AIHarness(model_name=model_name)
     if getattr(submission, "files", None):
         os.makedirs("uploaded_images", exist_ok=True)
         os.makedirs("uploaded_audio", exist_ok=True)
@@ -414,13 +406,13 @@ if submission:
                 with open(aud_dest, "wb") as out:
                     out.write(f.getbuffer())
                 saved_audio.append(aud_dest)
-                transcript = asyncio.run(run_mcp_tool("analyze_audio_file", {"filepath": aud_dest}))
+                transcript = asyncio.run(harness_helper.execute_mcp_tool("analyze_audio_file", {"filepath": aud_dest}))
                 agent_attachment_context += f"\n[Attached Audio: {f.name}]\n{transcript}\n"
             else:
                 with open(f.name, "wb") as out:
                     out.write(f.getbuffer())
                 saved_docs.append(f.name)
-                extracted = asyncio.run(run_mcp_tool("analyze_uploaded_file", {"filepath": f.name}))
+                extracted = asyncio.run(harness_helper.execute_mcp_tool("analyze_uploaded_file", {"filepath": f.name}))
                 agent_attachment_context += f"\n[Attached File: {f.name}]\n{extracted}\n"
         if saved_docs:
             st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
@@ -438,92 +430,49 @@ if submission:
             prompt = f"Analyze and summarize the attached file(s): {', '.join(saved_docs)}"
 
 if prompt:
-    # Image Generation trigger (e.g. "generate image of...", "create an image...", "draw...")
-    gen_triggers = ("generate image", "generate an image", "generate a image", "create image", "create an image", "draw ", "make an image", "paint ")
-    clean_lower = re.sub(r"^(please|can you|could you|hey my ai|my ai)[,\s]+", "", prompt.lower()).strip()
-    if os.path.exists("mcp_server.py") and clean_lower.startswith(gen_triggers):
-        st.session_state.messages.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
-        with st.chat_message("assistant"):
-            with st.spinner("Generating image..."):
-                img_path = asyncio.run(run_mcp_tool("generate_image", {"prompt": prompt}))
-            if os.path.exists(img_path):
-                st.image(img_path, use_container_width=True)
-                reply_text = f"Generated image for: *{prompt}*"
-            else:
-                reply_text = img_path
-                img_path = None
-            st.markdown(reply_text)
-        st.session_state.messages.append({"role": "assistant", "content": reply_text, "image_path": img_path})
-        cid = st.session_state.current_chat_id
-        st.session_state.all_chats[cid] = {
-            "title": prompt[:32] + ("..." if len(prompt) > 32 else ""),
-            "updated_at": datetime.now().isoformat(),
-            "messages": st.session_state.messages
-        }
-        save_all_chats(st.session_state.all_chats)
-        st.rerun()
-    if os.path.exists("mcp_server.py") and prompt.lower().startswith("delete "):
-        target_name = prompt[7:].strip().strip('"').strip("'")
-        del_result = asyncio.run(run_mcp_tool("delete_workspace_file", {"filename": target_name}))
-        st.session_state.messages.append({"role": "user", "content": prompt})
-        st.session_state.messages.append({"role": "assistant", "content": del_result})
-        st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
-        st.rerun()
-
     st.session_state.messages.append({"role": "user", "content": prompt, "image_path": attached_image_path})
     with st.chat_message("user"):
         if attached_image_path:
             st.image(attached_image_path, use_container_width=True)
         st.markdown(prompt)
 
-    retrieved_chunks = retrieve_context(prompt, st.session_state.chunks, st.session_state.embeddings, top_k=top_k)
-    web_context = ""
-    if web_search_on and os.path.exists("mcp_server.py"):
-        p_low = prompt.lower()
-        # Smartly trigger web search for URLs, current events, facts, or when local docs are empty
-        realtime_keywords = ("today", "latest", "news", "weather", "price", "score", "current", "who is", "what is", "when did", "2025", "2026", "update", "live", "near me")
-        if p_low.startswith(("http://", "https://")):
-            web_context = asyncio.run(run_mcp_tool("read_webpage", {"url": prompt.strip()}))
-        elif any(k in p_low for k in realtime_keywords) or not retrieved_chunks:
-            web_context = asyncio.run(run_mcp_tool("search_web", {"query": prompt, "max_results": 5}))
-
-    today_readable = datetime.now().strftime("%B %d, %Y")
-    system_prompt = (
-        f"You are My AI, an advanced, highly capable AI assistant modeled after ChatGPT and Gemini. Today's date is {today_readable}.\n"
-        "Core Behavior & Style:\n"
-        "- Answer ANY question thoroughly, accurately, and naturally—including coding, debugging, math, science, writing, brainstorming, explanations, and real-time facts.\n"
-        "- Structure complex answers cleanly using Markdown headings, bullet points, comparison tables, and well-commented code blocks.\n"
-        "- For simple questions, give a crisp, direct answer first followed by helpful context.\n"
-        "- Silently synthesize any relevant details from Local Knowledge or Live Web Results below without mentioning internal tools, RAG, MCP, or search snippets.\n"
-        "- If Live Web Results are unrelated to a pure coding, math, or creative prompt, rely on your own knowledge.\n\n"
-        f"Attached File/Audio Analysis:\n{agent_attachment_context if agent_attachment_context else 'None'}\n\n"
-        f"Local Knowledge:\n{chr(10).join(retrieved_chunks) if retrieved_chunks else 'None'}\n\n"
-        f"Live Web Results:\n{web_context if web_context else 'None'}"
-    )
-
-    history_messages = [{"role": "system", "content": system_prompt}] + st.session_state.messages[-8:]
+    harness = AIHarness(model_name=model_name, vision_model=vision_model, web_enabled=web_search_on)
+    rag_fn = (lambda q: retrieve_context(q, st.session_state.chunks, st.session_state.embeddings, top_k=top_k)) if st.session_state.chunks else None
 
     with st.chat_message("assistant"):
+        with st.status("Orchestrating...", expanded=False) as status_box:
+            trace, stream = harness.run_pipeline(
+                prompt=prompt,
+                history=st.session_state.messages,
+                rag_retriever_fn=rag_fn,
+                attachment_context=agent_attachment_context,
+                attached_image_path=attached_image_path,
+                enable_reasoning=reasoning_on
+            )
+            status_box.update(label=f"Done ({trace.intent})", state="complete", expanded=False)
+
+        if show_trace:
+            with st.expander("🧠 AI Harness Trace", expanded=False):
+                st.markdown(f"**Intent:** `{trace.intent}` | **Tools:** `{', '.join(trace.tools_planned) or 'None'}`")
+                if trace.reasoning_steps:
+                    st.markdown(f"**Reasoning Plan:**\n{trace.reasoning_steps}")
+
+        if trace.generated_image and os.path.exists(trace.generated_image):
+            st.image(trace.generated_image, use_container_width=True)
+
         placeholder = st.empty()
         full_reply = ""
-        active_model = vision_model if attached_image_path else model_name
-        clean_history = []
-        for m in history_messages:
-            entry = {"role": m["role"], "content": m["content"]}
-            if m.get("image_path") and os.path.exists(m["image_path"]):
-                entry["images"] = [m["image_path"]]
-            clean_history.append(entry)
-        stream = ollama.chat(model=active_model, messages=clean_history, stream=True)
         for chunk in stream:
             full_reply += chunk["message"]["content"]
             placeholder.markdown(full_reply + " ●")
         placeholder.markdown(full_reply)
 
-    st.session_state.messages.append({"role": "assistant", "content": full_reply})
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": full_reply,
+        "image_path": trace.generated_image
+    })
 
-    # Persist chat thread to chat_history.json
     cid = st.session_state.current_chat_id
     existing_title = st.session_state.all_chats.get(cid, {}).get("title")
     chat_title = existing_title or (prompt[:32] + ("..." if len(prompt) > 32 else ""))
@@ -548,15 +497,3 @@ if prompt:
             )
         except Exception:
             pass
-
-
-
-
-
-
-
-
-
-
-
-
