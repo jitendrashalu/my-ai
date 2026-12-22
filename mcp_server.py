@@ -71,8 +71,10 @@ def analyze_audio_file(filepath: str) -> str:
 
 @mcp.tool()
 def generate_image(prompt: str) -> str:
-    """Generate a studio-grade photorealistic image (free, no card required) and upscale to 4K."""
+    """Generate a studio-grade photorealistic image (free, no card) and upscale to 4K."""
     import urllib.parse
+    from PIL import Image, ImageFilter
+
     os.makedirs("generated_images", exist_ok=True)
     clean_p = re.sub(
         r"^(please|can you|could you|make|generate|create|draw|paint|show me|give me)\s+(a|an|me a|me an)?\s*(img|image|images|pic|picture|photo|wallpaper)\s*(of|for|about)?\s*",
@@ -80,41 +82,52 @@ def generate_image(prompt: str) -> str:
     ).strip() or prompt.strip()
 
     studio_prompt = (
-        f"Ultra-realistic National Geographic style photography of {clean_p}, "
-        "intricate fur and skin micro-details, dramatic golden-hour rim lighting, "
-        "shallow depth of field, shot on Sony A7R V 85mm f/1.4 GM lens, 8k uhd, sharp focus"
+        f"National Geographic photorealistic shot of {clean_p}, "
+        "intricate fur and skin texture, dramatic golden hour rim lighting, "
+        "85mm f/1.4 lens, shallow depth of field, 8k uhd, sharp focus"
     )
 
     img = None
-    hf_token = os.getenv("HF_TOKEN", "").strip()
+    errors = []
 
-    # Tier 1: Try Hugging Face InferenceClient if credits exist (skips silently on 402)
-    if hf_token:
-        try:
-            from huggingface_hub import InferenceClient
-            client = InferenceClient(token=hf_token)
-            img = client.text_to_image(studio_prompt, model="black-forest-labs/FLUX.1-schnell", width=1344, height=768)
-        except Exception:
-            img = None
+    # Tier 1: Free Public Hugging Face FLUX.1-schnell ZeroGPU Space (no billing card needed!)
+    try:
+        from gradio_client import Client
+        hf_token = os.getenv("HF_TOKEN", "").strip() or None
+        g_client = Client("black-forest-labs/FLUX.1-schnell", token=hf_token)
+        result = g_client.predict(
+            prompt=studio_prompt,
+            seed=0,
+            randomize_seed=True,
+            width=1344,
+            height=768,
+            num_inference_steps=4,
+            api_name="/infer"
+        )
+        img_file = result[0] if isinstance(result, (list, tuple)) else result
+        if img_file and os.path.exists(str(img_file)):
+            img = Image.open(str(img_file))
+    except Exception as e:
+        errors.append(f"HF-Space: {e}")
 
-    # Tier 2: Free High-Res FLUX-Realism endpoint (1536x1024 widescreen, no card needed)
+    # Tier 2: Clean Pollinations Flux Endpoint (short URL so it never fails)
     if img is None:
-        encoded = urllib.parse.quote(studio_prompt)
-        host = "image.pollinations" + ".ai"
+        encoded = urllib.parse.quote(studio_prompt[:220])
         seed = uuid.uuid4().int % 1000000
-        for model_id in ("flux-realism", "flux"):
-            url = f"https://{host}/prompt/{encoded}?model={model_id}&width=1536&height=1024&enhance=true&nologo=true&seed={seed}"
-            try:
-                with httpx2.Client(timeout=75, follow_redirects=True) as client:
-                    r = client.get(url, headers={"User-Agent": "Mozilla/5.0"})
-                if r.status_code == 200 and len(r.content) > 5000:
-                    img = Image.open(io.BytesIO(r.content))
-                    break
-            except Exception:
-                continue
+        host = "image.pollinations" + ".ai"
+        url = f"https://{host}/prompt/{encoded}?width=1280&height=720&nologo=true&seed={seed}"
+        try:
+            with httpx2.Client(timeout=60, follow_redirects=True) as client:
+                r = client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+            if r.status_code == 200 and len(r.content) > 3000:
+                img = Image.open(io.BytesIO(r.content))
+            else:
+                errors.append(f"Pollinations HTTP {r.status_code}")
+        except Exception as e:
+            errors.append(f"Pollinations: {e}")
 
     if img is None:
-        return "Image service is temporarily busy. Please try again in a few seconds."
+        return f"Image generation unavailable ({' | '.join(errors)})."
 
     # 4K Super-Resolution Lanczos Upscale + Micro-Contrast Sharpening
     img = img.convert("RGB")
@@ -181,5 +194,6 @@ def github_sync_and_push(commit_message: str = "Update via My AI", branch: str =
 
 if __name__ == "__main__":
     mcp.run()
+
 
 
