@@ -146,8 +146,25 @@ def read_webpage(url: str) -> str:
         return text[:8000] if text else "Empty page."
     except Exception as e:
         return f"Webpage fetch error: {e}"
+@mcp.tool()
+def ingest_hf_dataset(dataset_name: str, split: str = "train", text_column: str = "text", max_rows: int = 100) -> str:
+    """Stream rows from a Hugging Face dataset and save them as a local knowledge document."""
+    try:
+        from datasets import load_dataset
+        ds = load_dataset(dataset_name, split=split, streaming=True)
+        lines = []
+        for i, row in enumerate(ds.take(max_rows)):
+            val = row.get(text_column) or str(row)
+            lines.append(f"[{dataset_name} #{i+1}] {val}")
+        safe_name = dataset_name.replace("/", "_") + ".txt"
+        with open(safe_name, "w", encoding="utf-8") as f:
+            f.write("\n\n".join(lines))
+        return f"Ingested {len(lines)} rows from '{dataset_name}' into '{safe_name}'. Rebuild index to search."
+    except Exception as e:
+        return f"Hugging Face dataset error: {e}"
 if __name__ == "__main__":
     mcp.run()
+
 
 
 

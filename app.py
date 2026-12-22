@@ -312,6 +312,15 @@ with st.sidebar:
         model_name = st.text_input("Model", value=DEFAULT_MODEL)
         top_k = st.slider("Memory depth", 2, 10, 5)
         web_search_on = st.toggle("Live Internet Access", value=True)
+        st.divider()
+        hf_ds = st.text_input("HF Dataset ID", placeholder="e.g. fka/awesome-chatgpt-prompts")
+        hf_col = st.text_input("Text Column", value="prompt")
+        hf_rows = st.number_input("Rows to stream", min_value=10, max_value=2000, value=100, step=50)
+        if st.button("🤗 Stream & Index Dataset", use_container_width=True) and hf_ds:
+            with st.spinner("Streaming from Hugging Face..."):
+                asyncio.run(run_mcp_tool("ingest_hf_dataset", {"dataset_name": hf_ds.strip(), "text_column": hf_col.strip(), "max_rows": int(hf_rows)}))
+                st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
+            st.rerun()
         st.link_button("Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
         if st.button("Sync to GitHub", use_container_width=True):
             asyncio.run(run_mcp_tool("github_sync_and_push", {"commit_message": "Add New Chat & Previous Chats sidebar"}))
@@ -406,3 +415,4 @@ if prompt:
         "messages": st.session_state.messages
     }
     save_all_chats(st.session_state.all_chats)
+
