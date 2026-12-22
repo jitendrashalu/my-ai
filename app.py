@@ -369,15 +369,16 @@ for msg in st.session_state.messages:
         if msg.get("content"):
             st.markdown(msg["content"])
 
-v_col1, v_col2 = st.columns([1, 6])
-with v_col1:
-    voice_audio = st.audio_input("🎙️", label_visibility="collapsed")
-
-submission = st.chat_input(
-    "Message or speak to My AI...",
-    accept_file="multiple",
-    file_type=["pdf", "txt", "md", "csv", "py", "json", "png", "jpg", "jpeg", "webp"]
-)
+with st._bottom:
+    bar_chat, bar_mic = st.columns([8.5, 1.5], vertical_alignment="bottom")
+    with bar_chat:
+        submission = st.chat_input(
+            "Message My AI...",
+            accept_file="multiple",
+            file_type=["pdf", "txt", "md", "csv", "py", "json", "png", "jpg", "jpeg", "webp"]
+        )
+    with bar_mic:
+        voice_audio = st.audio_input("🎙️", label_visibility="collapsed")
 
 prompt = None
 if voice_audio is not None:
@@ -518,6 +519,7 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
 
