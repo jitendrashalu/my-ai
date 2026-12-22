@@ -5,7 +5,6 @@ import uuid
 import subprocess
 import httpx2
 from PIL import Image, ImageFilter
-from huggingface_hub import InferenceClient
 from mcp.server.mcpserver import MCPServer
 
 if os.path.exists(".env"):
@@ -92,6 +91,7 @@ def generate_image(prompt: str) -> str:
     # Tier 1: Try Hugging Face InferenceClient if credits exist (skips silently on 402)
     if hf_token:
         try:
+            from huggingface_hub import InferenceClient
             client = InferenceClient(token=hf_token)
             img = client.text_to_image(studio_prompt, model="black-forest-labs/FLUX.1-schnell", width=1344, height=768)
         except Exception:
@@ -181,4 +181,5 @@ def github_sync_and_push(commit_message: str = "Update via My AI", branch: str =
 
 if __name__ == "__main__":
     mcp.run()
+
 
