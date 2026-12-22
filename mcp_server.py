@@ -87,6 +87,69 @@ def github_sync_and_push(commit_message: str = "Update via My AI MCP", branch: s
     except subprocess.CalledProcessError as e:
         return f"Git Error: {e.stderr or e.stdout}"
 
+@mcp.tool()
+def delete_knowledge_file(filename: str) -> str:
+    """Safely delete a knowledge base document (PDF, TXT, or MD) from the workspace."""
+    allowed_exts = (".pdf", ".txt", ".md")
+    protected = {"AGENTS.md", "GROK.md", "README.md"}
+    base = os.path.basename(filename)
+    if base in protected or not base.lower().endswith(allowed_exts):
+        return f"Blocked: '{base}' is a protected or non-document file."
+    if not os.path.exists(base):
+        return f"Error: '{base}' does not exist."
+    os.remove(base)
+    return f"Deleted '{base}'. Rebuild the vector index to update search results."
+@mcp.tool()
+def delete_workspace_file(filename: str) -> str:
+    """Delete any internal workspace file safely (excluding .env and .git)."""
+    protected = {".env", ".gitignore"}
+    base = os.path.basename(filename.strip())
+    if base in protected or base.startswith(".git"):
+        return f"Blocked: '{base}' is a protected system file."
+    if not os.path.exists(base):
+        return f"Error: '{base}' not found in workspace."
+    os.remove(base)
+    return f"Successfully deleted '{base}' internally."
+@mcp.tool()
+def delete_workspace_file(filename: str) -> str:
+    """Delete any internal workspace file safely (excluding .env and .git)."""
+    protected = {".env", ".gitignore"}
+    base = os.path.basename(filename.strip())
+    if base in protected or base.startswith(".git"):
+        return f"Blocked: '{base}' is a protected system file."
+    if not os.path.exists(base):
+        return f"Error: '{base}' not found in workspace."
+    os.remove(base)
+    return f"Successfully deleted '{base}' internally."
+@mcp.tool()
+def search_web(query: str, max_results: int = 5) -> str:
+    """Search the live internet using DuckDuckGo and return top snippets with URLs."""
+    try:
+        from ddgs import DDGS
+        results = list(DDGS().text(query, max_results=max_results))
+        if not results:
+            return "No live web results found."
+        formatted = [f"- {r.get('title')}: {r.get('body')} ({r.get('href')})" for r in results]
+        return "\n".join(formatted)
+    except Exception as e:
+        return f"Web search error: {e}"
+
+@mcp.tool()
+def read_webpage(url: str) -> str:
+    """Fetch and extract readable text from a specific webpage URL."""
+    try:
+        import re
+        with httpx2.Client(timeout=15, follow_redirects=True) as client:
+            r = client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+        text = re.sub(r"<[^>]+>", " ", r.text)
+        text = re.sub(r"\s+", " ", text).strip()
+        return text[:8000] if text else "Empty page."
+    except Exception as e:
+        return f"Webpage fetch error: {e}"
 if __name__ == "__main__":
     mcp.run()
+
+
+
+
 

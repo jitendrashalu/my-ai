@@ -225,6 +225,7 @@ with st.sidebar:
     with st.expander("Settings"):
         model_name = st.text_input("Model", value=DEFAULT_MODEL)
         top_k = st.slider("Memory depth", 2, 10, 5)
+        web_search_on = st.toggle("Live Internet Access", value=True)
         st.link_button("Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
         if st.button("Sync to GitHub", use_container_width=True):
             asyncio.run(run_mcp_tool("github_sync_and_push", {"commit_message": "Update My AI Motion UI"}))
@@ -274,10 +275,18 @@ if prompt:
         st.markdown(prompt)
 
     retrieved_chunks = retrieve_context(prompt, st.session_state.chunks, st.session_state.embeddings, top_k=top_k)
+    web_context = ""
+    if web_search_on and os.path.exists("mcp_server.py"):
+        if prompt.lower().startswith(("http://", "https://")):
+            web_context = asyncio.run(run_mcp_tool("read_webpage", {"url": prompt.strip()}))
+        else:
+            web_context = asyncio.run(run_mcp_tool("search_web", {"query": prompt, "max_results": 4}))
+
     system_prompt = (
-        "You are My AI, a helpful, clear, and direct AI assistant. "
-        "Use the context below silently if relevant without mentioning internal tools, RAG, or MCP.\n\n"
-        f"Context:\n{chr(10).join(retrieved_chunks)}"
+        "You are My AI, a helpful, clear, and direct AI assistant with live internet access. "
+        "Combine the Local Knowledge and Live Web Results below silently to give accurate, up-to-date answers without mentioning RAG, MCP, or search tools.\n\n"
+        f"Local Knowledge:\n{chr(10).join(retrieved_chunks)}\n\n"
+        f"Live Web Results:\n{web_context}"
     )
 
     history_messages = [{"role": "system", "content": system_prompt}] + st.session_state.messages[-8:]
@@ -292,3 +301,4 @@ if prompt:
         placeholder.markdown(full_reply)
 
     st.session_state.messages.append({"role": "assistant", "content": full_reply})
+
