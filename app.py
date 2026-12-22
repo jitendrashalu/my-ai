@@ -5,7 +5,7 @@ import glob
 import json
 import uuid
 import asyncio
-from datetime import datetime
+from datetime import datetime, date
 import numpy as np
 import streamlit as st
 import ollama
@@ -17,9 +17,9 @@ INDEX_FILE = "knowledge_base.npz"
 HISTORY_FILE = "chat_history.json"
 DEFAULT_MODEL = "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF"
 
-st.set_page_config(page_title="My AI", page_icon="✨", layout="centered", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="My AI", page_icon="✨", layout="centered", initial_sidebar_state="expanded")
 
-# Interactive Motion-Flow CSS
+# ChatGPT & Gemini-Inspired Motion-Flow CSS
 st.markdown("""
 <style>
     @import url('https://googleapis.com');
@@ -28,19 +28,47 @@ st.markdown("""
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
-    header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="stToolbar"], div[data-testid="stStatusWidget"] {
+    #MainMenu, footer, div[data-testid="stToolbar"], div[data-testid="stStatusWidget"] {
         visibility: hidden;
         height: 0;
     }
+    header[data-testid="stHeader"] {
+        background: transparent !important;
+    }
 
     .stApp {
-        background: radial-gradient(circle at 50% 18%, rgba(99, 102, 241, 0.10) 0%, rgba(168, 85, 247, 0.05) 35%, transparent 70%);
+        background: radial-gradient(circle at 55% 18%, rgba(99, 102, 241, 0.09) 0%, rgba(168, 85, 247, 0.04) 38%, transparent 72%);
     }
 
     .block-container {
         max-width: 780px;
-        padding-top: 2rem;
+        padding-top: 1.5rem;
         padding-bottom: 6.5rem;
+    }
+
+    /* Sidebar polish like ChatGPT / Gemini */
+    section[data-testid="stSidebar"] {
+        border-right: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    section[data-testid="stSidebar"] div.stButton > button {
+        text-align: left !important;
+        justify-content: flex-start !important;
+        border-radius: 10px !important;
+        padding: 0.45rem 0.75rem !important;
+        font-size: 0.88rem !important;
+        border: 1px solid transparent !important;
+        background: transparent !important;
+    }
+    section[data-testid="stSidebar"] div.stButton > button:hover {
+        background: rgba(139, 92, 246, 0.12) !important;
+        border-color: rgba(139, 92, 246, 0.25) !important;
+        transform: none !important;
+    }
+    section[data-testid="stSidebar"] div.stButton > button[kind="primary"] {
+        background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(168, 85, 247, 0.22)) !important;
+        border: 1px solid rgba(139, 92, 246, 0.4) !important;
+        justify-content: center !important;
+        font-weight: 600 !important;
     }
 
     @keyframes fadeSlideUp {
@@ -61,7 +89,7 @@ st.markdown("""
 
     .hero-wrap {
         text-align: center;
-        margin-top: 13vh;
+        margin-top: 11vh;
         margin-bottom: 2.2rem;
         animation: fadeSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
@@ -99,7 +127,8 @@ st.markdown("""
         font-weight: 400;
     }
 
-    div.stButton > button, div[data-testid="stPopover"] > button, a[data-testid="stBaseLinkButton-secondary"] {
+    /* Main glass buttons */
+    .main div.stButton > button, div[data-testid="stPopover"] > button, a[data-testid="stBaseLinkButton-secondary"] {
         border-radius: 14px !important;
         border: 1px solid rgba(148, 163, 184, 0.22) !important;
         background: rgba(255, 255, 255, 0.04) !important;
@@ -107,7 +136,7 @@ st.markdown("""
         transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
         font-weight: 500 !important;
     }
-    div.stButton > button:hover, div[data-testid="stPopover"] > button:hover, a[data-testid="stBaseLinkButton-secondary"]:hover {
+    .main div.stButton > button:hover, div[data-testid="stPopover"] > button:hover, a[data-testid="stBaseLinkButton-secondary"]:hover {
         transform: translateY(-2px);
         border-color: rgba(139, 92, 246, 0.6) !important;
         box-shadow: 0 8px 24px -6px rgba(99, 102, 241, 0.32) !important;
@@ -154,8 +183,7 @@ def save_all_chats(chats: dict):
         json.dump(chats, f, ensure_ascii=False, indent=2)
 
 def create_new_chat():
-    chat_id = str(uuid.uuid4())[:8]
-    st.session_state.current_chat_id = chat_id
+    st.session_state.current_chat_id = str(uuid.uuid4())[:8]
     st.session_state.messages = []
 
 # --- RAG & MCP Helpers ---
@@ -229,16 +257,15 @@ if "current_chat_id" not in st.session_state:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# --- ChatGPT & Gemini-Style History Sidebar ---
+# --- ChatGPT & Gemini-Style Sidebar (New Chat + Previous Chats) ---
 with st.sidebar:
     st.markdown("### ✨ My AI")
-    if st.button("＋ New Chat", use_container_width=True, type="primary"):
+    if st.button("＋  New Chat", use_container_width=True, type="primary"):
         create_new_chat()
         st.rerun()
 
-    st.divider()
-    st.caption("Recent Chats")
-    history_search = st.text_input("Search chats", placeholder="🔍 Filter history...", label_visibility="collapsed")
+    st.markdown("")
+    history_search = st.text_input("Search chats", placeholder="🔍 Search previous chats...", label_visibility="collapsed")
 
     sorted_chats = sorted(
         st.session_state.all_chats.items(),
@@ -246,40 +273,56 @@ with st.sidebar:
         reverse=True
     )
 
-    for cid, cdata in sorted_chats:
-        title = cdata.get("title", "Untitled Chat")
-        if history_search and history_search.lower() not in title.lower():
-            continue
-        col_title, col_del = st.columns([5, 1])
-        is_active = (cid == st.session_state.current_chat_id)
-        label = f"💬 {title}" if is_active else title
-        if col_title.button(label, key=f"open_{cid}", use_container_width=True):
-            st.session_state.current_chat_id = cid
-            st.session_state.messages = list(cdata.get("messages", []))
-            st.rerun()
-        if col_del.button("🗑️", key=f"del_{cid}", help="Delete chat"):
-            del st.session_state.all_chats[cid]
-            save_all_chats(st.session_state.all_chats)
-            if is_active:
-                create_new_chat()
-            st.rerun()
+    today_str = date.today().isoformat()
+    today_chats = [(cid, c) for cid, c in sorted_chats if c.get("updated_at", "").startswith(today_str)]
+    older_chats = [(cid, c) for cid, c in sorted_chats if not c.get("updated_at", "").startswith(today_str)]
+
+    def render_chat_group(group_label, items):
+        filtered = [
+            (cid, c) for cid, c in items
+            if not history_search or history_search.lower() in c.get("title", "").lower()
+        ]
+        if not filtered:
+            return
+        st.caption(group_label)
+        for cid, cdata in filtered:
+            title = cdata.get("title", "Untitled Chat")
+            is_active = (cid == st.session_state.current_chat_id)
+            col_t, col_d = st.columns([5, 1])
+            display_label = f"● {title}" if is_active else title
+            if col_t.button(display_label, key=f"open_{cid}", use_container_width=True):
+                st.session_state.current_chat_id = cid
+                st.session_state.messages = list(cdata.get("messages", []))
+                st.rerun()
+            if col_d.button("✕", key=f"del_{cid}", help="Delete chat"):
+                del st.session_state.all_chats[cid]
+                save_all_chats(st.session_state.all_chats)
+                if is_active:
+                    create_new_chat()
+                st.rerun()
+
+    if sorted_chats:
+        render_chat_group("Today", today_chats)
+        render_chat_group("Previous Chats", older_chats)
+    else:
+        st.caption("No previous chats yet.")
 
     st.divider()
-    uploaded_files = st.file_uploader("Attach files", type=["pdf", "txt", "md"], accept_multiple_files=True, label_visibility="collapsed")
-    if uploaded_files:
-        for f in uploaded_files:
-            with open(f.name, "wb") as out:
-                out.write(f.getbuffer())
-        st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
-        st.rerun()
-
-    with st.expander("Settings"):
+    with st.expander("⚙️ Settings"):
         model_name = st.text_input("Model", value=DEFAULT_MODEL)
         top_k = st.slider("Memory depth", 2, 10, 5)
         web_search_on = st.toggle("Live Internet Access", value=True)
         st.link_button("Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
         if st.button("Sync to GitHub", use_container_width=True):
-            asyncio.run(run_mcp_tool("github_sync_and_push", {"commit_message": "Add persistent chat history"}))
+            asyncio.run(run_mcp_tool("github_sync_and_push", {"commit_message": "Add New Chat & Previous Chats sidebar"}))
+            st.rerun()
+
+# --- Top Quick Bar when inside an active chat ---
+if st.session_state.messages:
+    t_col1, t_col2 = st.columns([5, 1.3])
+    with t_col2:
+        if st.button("＋ New Chat", key="top_new_chat", use_container_width=True):
+            create_new_chat()
             st.rerun()
 
 # --- Animated Motion-Flow Welcome Screen ---
@@ -356,7 +399,7 @@ if prompt:
     # Persist chat thread to chat_history.json
     cid = st.session_state.current_chat_id
     existing_title = st.session_state.all_chats.get(cid, {}).get("title")
-    chat_title = existing_title or (prompt[:34] + ("..." if len(prompt) > 34 else ""))
+    chat_title = existing_title or (prompt[:32] + ("..." if len(prompt) > 32 else ""))
     st.session_state.all_chats[cid] = {
         "title": chat_title,
         "updated_at": datetime.now().isoformat(),
