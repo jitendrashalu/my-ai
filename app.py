@@ -5,6 +5,8 @@ import glob
 import json
 import uuid
 import asyncio
+import io
+import base64
 from datetime import datetime, date
 import numpy as np
 import streamlit as st
@@ -312,7 +314,8 @@ with st.sidebar:
         model_name = st.text_input("Chat Model", value=DEFAULT_MODEL)
         vision_model = st.text_input("Vision Model (for images)", value="moondream")
         top_k = st.slider("Memory depth", 2, 10, 5)
-        web_search_on = st.toggle("Live Internet Access", value=True)
+        web_search_on = st.toggle("Real-Time Web Search", value=True)
+        voice_reply_on = st.toggle("🎙️ Spoken Voice Replies", value=True)
         st.divider()
         hf_ds = st.text_input("HF Dataset ID", placeholder="e.g. fka/awesome-chatgpt-prompts")
         hf_col = st.text_input("Text Column", value="prompt")
@@ -366,13 +369,30 @@ for msg in st.session_state.messages:
         if msg.get("content"):
             st.markdown(msg["content"])
 
+v_col1, v_col2 = st.columns([1, 6])
+with v_col1:
+    voice_audio = st.audio_input("🎙️", label_visibility="collapsed")
+
 submission = st.chat_input(
-    "Message My AI...",
+    "Message or speak to My AI...",
     accept_file="multiple",
     file_type=["pdf", "txt", "md", "csv", "py", "json", "png", "jpg", "jpeg", "webp"]
 )
 
 prompt = None
+if voice_audio is not None:
+    audio_bytes = voice_audio.getvalue()
+    audio_hash = hash(audio_bytes)
+    if st.session_state.get("last_audio_hash") != audio_hash:
+        st.session_state.last_audio_hash = audio_hash
+        try:
+            import speech_recognition as sr
+            recognizer = sr.Recognizer()
+            with sr.AudioFile(io.BytesIO(audio_bytes)) as source:
+                audio_data = recognizer.record(source)
+            prompt = recognizer.recognize_google(audio_data)
+        except Exception as e:
+            st.toast(f"Voice input error: {e}")
 attached_image_path = None
 if submission:
     if getattr(submission, "files", None):
@@ -483,6 +503,22 @@ if prompt:
         "messages": st.session_state.messages
     }
     save_all_chats(st.session_state.all_chats)
+
+    if voice_reply_on and full_reply.strip():
+        try:
+            from gtts import gTTS
+            clean_speech = re.sub(r"[#*`_\[\]\(\)]", "", full_reply)[:600]
+            tts = gTTS(text=clean_speech, lang="en")
+            mp3_fp = io.BytesIO()
+            tts.write_to_fp(mp3_fp)
+            b64_audio = base64.b64encode(mp3_fp.getvalue()).decode()
+            st.markdown(
+                f'<audio autoplay="true" src="data:audio/mp3;base64,{b64_audio}"></audio>',
+                unsafe_allow_html=True
+            )
+        except Exception:
+            pass
+
 
 
 
