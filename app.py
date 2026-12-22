@@ -15,43 +15,128 @@ DEFAULT_MODEL = "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF"
 
 st.set_page_config(page_title="My AI", page_icon="✨", layout="centered", initial_sidebar_state="collapsed")
 
-# ChatGPT-inspired minimalist CSS (hides Streamlit header/toolbar/popups & centers chat)
+# Interactive Motion-Flow CSS (Smooth keyframes, ambient glow, glassmorphism & micro-interactions)
 st.markdown("""
 <style>
+    @import url('https://googleapis.com');
+
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
     header[data-testid="stHeader"], #MainMenu, footer, div[data-testid="stToolbar"], div[data-testid="stStatusWidget"] {
         visibility: hidden;
         height: 0;
     }
+
+    /* Ambient subtle breathing background aura */
+    .stApp {
+        background: radial-gradient(circle at 50% 18%, rgba(99, 102, 241, 0.10) 0%, rgba(168, 85, 247, 0.05) 35%, transparent 70%);
+    }
+
     .block-container {
-        max-width: 760px;
+        max-width: 780px;
         padding-top: 2rem;
-        padding-bottom: 6rem;
+        padding-bottom: 6.5rem;
+    }
+
+    /* Keyframe animations */
+    @keyframes fadeSlideUp {
+        0% { opacity: 0; transform: translateY(16px) scale(0.98); filter: blur(4px); }
+        100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+    }
+
+    @keyframes gradientShift {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+    }
+
+    @keyframes pulseOrb {
+        0%, 100% { transform: scale(1); box-shadow: 0 0 24px rgba(99, 102, 241, 0.45); }
+        50% { transform: scale(1.06); box-shadow: 0 0 38px rgba(168, 85, 247, 0.65); }
+    }
+
+    /* Animated hero orb + gradient title */
+    .hero-wrap {
+        text-align: center;
+        margin-top: 13vh;
+        margin-bottom: 2.2rem;
+        animation: fadeSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .hero-orb {
+        width: 54px;
+        height: 54px;
+        margin: 0 auto 1.1rem auto;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #6366f1, #a855f7, #ec4899);
+        background-size: 200% 200%;
+        animation: gradientShift 6s ease infinite, pulseOrb 3.5s ease-in-out infinite;
     }
     .hero-title {
-        text-align: center;
-        font-size: 2rem;
-        font-weight: 600;
-        margin-top: 18vh;
-        margin-bottom: 0.4rem;
-        letter-spacing: -0.02em;
+        font-size: 2.35rem;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        background: linear-gradient(120deg, #ffffff 10%, #c4b5fd 50%, #f472b6 90%);
+        background-size: 200% auto;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: gradientShift 7s ease infinite;
+        margin-bottom: 0.35rem;
+    }
+    @media (prefers-color-scheme: light) {
+        .hero-title {
+            background: linear-gradient(120deg, #111827 10%, #4f46e5 55%, #db2777 95%);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
     }
     .hero-sub {
-        text-align: center;
-        color: #8e8ea0;
-        font-size: 0.95rem;
-        margin-bottom: 2rem;
+        color: #9ca3af;
+        font-size: 1rem;
+        font-weight: 400;
     }
+
+    /* Interactive glass buttons with smooth hover lift */
+    div.stButton > button, div[data-testid="stPopover"] > button, a[data-testid="stBaseLinkButton-secondary"] {
+        border-radius: 14px !important;
+        border: 1px solid rgba(148, 163, 184, 0.22) !important;
+        background: rgba(255, 255, 255, 0.04) !important;
+        backdrop-filter: blur(12px);
+        transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        font-weight: 500 !important;
+    }
+    div.stButton > button:hover, div[data-testid="stPopover"] > button:hover, a[data-testid="stBaseLinkButton-secondary"]:hover {
+        transform: translateY(-2px);
+        border-color: rgba(139, 92, 246, 0.6) !important;
+        box-shadow: 0 8px 24px -6px rgba(99, 102, 241, 0.32) !important;
+    }
+
+    /* Smooth message entrance & ChatGPT-style bubbles */
     div[data-testid="stChatMessage"] {
+        animation: fadeSlideUp 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         background: transparent;
         border: none;
-        padding: 1rem 0;
+        padding: 0.9rem 0.2rem;
     }
     div[data-testid="stChatMessage"]:has(div[aria-label="user"]) {
-        background: rgba(128, 128, 128, 0.12);
-        border-radius: 18px;
-        padding: 0.85rem 1.2rem;
+        background: linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(168, 85, 247, 0.14));
+        border: 1px solid rgba(139, 92, 246, 0.25);
+        border-radius: 20px 20px 6px 20px;
+        padding: 0.85rem 1.25rem;
         margin-left: auto;
-        max-width: 85%;
+        max-width: 82%;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Glowing pill chat input bar */
+    div[data-testid="stChatInput"] {
+        border-radius: 22px !important;
+        transition: box-shadow 0.3s ease !important;
+    }
+    div[data-testid="stChatInput"]:focus-within {
+        box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.45), 0 12px 30px rgba(99, 102, 241, 0.2) !important;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -121,9 +206,9 @@ if "chunks" not in st.session_state:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# Minimalist collapsed sidebar (only opens if you click the top-left '>' arrow)
+# Minimalist collapsed sidebar
 with st.sidebar:
-    st.markdown("### My AI")
+    st.markdown("### ✨ My AI")
     if st.button("＋ New Chat", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
@@ -142,15 +227,20 @@ with st.sidebar:
         top_k = st.slider("Memory depth", 2, 10, 5)
         st.link_button("Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
         if st.button("Sync to GitHub", use_container_width=True):
-            asyncio.run(run_mcp_tool("github_sync_and_push", {"commit_message": "Update My AI"}))
+            asyncio.run(run_mcp_tool("github_sync_and_push", {"commit_message": "Update My AI Motion UI"}))
             st.rerun()
 
-# Centered ChatGPT-style welcome screen + quick Upload & GitHub access
+# Animated Motion-Flow Welcome Screen
 if not st.session_state.messages:
-    st.markdown('<div class="hero-title">My AI</div>', unsafe_allow_html=True)
-    st.markdown('<div class="hero-sub">What can I help with?</div>', unsafe_allow_html=True)
+    st.markdown("""
+    <div class="hero-wrap">
+        <div class="hero-orb"></div>
+        <div class="hero-title">My AI</div>
+        <div class="hero-sub">What would you like to explore today?</div>
+    </div>
+    """, unsafe_allow_html=True)
 
-    c_pad1, c_up, c_gh, c_pad2 = st.columns([1, 2, 2, 1])
+    c_pad1, c_up, c_gh, c_pad2 = st.columns([0.8, 2, 2, 0.8])
     with c_up:
         with st.popover("📎 Upload Document", use_container_width=True):
             quick_files = st.file_uploader("Select PDF, TXT, or MD", type=["pdf", "txt", "md"], accept_multiple_files=True, key="main_uploader")
@@ -163,7 +253,7 @@ if not st.session_state.messages:
     with c_gh:
         st.link_button("🌐 Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
 
-# Clean conversation history
+# Conversation stream
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
@@ -171,7 +261,6 @@ for msg in st.session_state.messages:
 prompt = st.chat_input("Message My AI...")
 
 if prompt:
-    # Silent internal file deletion if requested
     if os.path.exists("mcp_server.py") and prompt.lower().startswith("delete "):
         target_name = prompt[7:].strip().strip('"').strip("'")
         del_result = asyncio.run(run_mcp_tool("delete_workspace_file", {"filename": target_name}))
@@ -199,8 +288,7 @@ if prompt:
         stream = ollama.chat(model=model_name, messages=history_messages, stream=True)
         for chunk in stream:
             full_reply += chunk["message"]["content"]
-            placeholder.markdown(full_reply + "▌")
+            placeholder.markdown(full_reply + " ●")
         placeholder.markdown(full_reply)
 
     st.session_state.messages.append({"role": "assistant", "content": full_reply})
-
