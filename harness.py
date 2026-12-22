@@ -68,9 +68,9 @@ class AIHarness:
             plan["intent"] = "github_inspect"
             plan["tools"].append(("github_list_repos", {}))
 
-        # Image generation intent
-        gen_triggers = ("generate image", "generate an image", "generate a image", "create image", "create an image", "draw ", "make an image", "paint ")
-        if clean_low.startswith(gen_triggers):
+        # Broad natural image generation matcher (catches "make a img", "generate image", "draw", "pic of", etc.)
+        img_pattern = r"\b(generate|create|make|draw|paint|render|design)\b.{0,18}\b(img|image|images|pic|picture|photo|illustration|artwork|sketch|wallpaper)\b|^(draw|paint|sketch)\b"
+        if re.search(img_pattern, clean_low):
             plan["intent"] = "image_generation"
             plan["tools"].append(("generate_image", {"prompt": prompt}))
             return plan
@@ -192,3 +192,4 @@ class AIHarness:
 
         stream = ollama.chat(model=active_model, messages=messages, stream=True)
         return trace, stream
+

@@ -164,23 +164,32 @@ def ingest_hf_dataset(dataset_name: str, split: str = "train", text_column: str 
         return f"Hugging Face dataset error: {e}"
 @mcp.tool()
 def generate_image(prompt: str) -> str:
-    """Generate an image from a text prompt using Pollinations AI and save it locally."""
-    try:
-        import urllib.parse
-        import uuid
-        os.makedirs("generated_images", exist_ok=True)
-        encoded = urllib.parse.quote(prompt.strip())
-        url = f"https://pollinations.ai{encoded}?width=1024&height=1024&nologo=true"
-        with httpx2.Client(timeout=45, follow_redirects=True) as client:
-            r = client.get(url)
-        if r.status_code != 200:
-            return f"Image generation failed ({r.status_code})."
-        filename = os.path.join("generated_images", f"gen_{uuid.uuid4().hex[:8]}.png")
-        with open(filename, "wb") as f:
-            f.write(r.content)
-        return filename
-    except Exception as e:
-        return f"Image generation error: {e}"
+    """Generate an image from any text prompt and save it locally."""
+    import urllib.parse
+    import uuid
+    import re
+    os.makedirs("generated_images", exist_ok=True)
+    clean_p = re.sub(r"^(please|can you|could you|hey my ai|my ai|make|generate|create|draw|paint|show me)\s+(a|an|me a|me an)?\s*(img|image|pic|picture|photo|drawing|illustration|art|wallpaper)\s*(of|for|about)?\s*", "", prompt.strip(), flags=re.IGNORECASE).strip()
+    if not clean_p:
+        clean_p = prompt.strip()
+    encoded = urllib.parse.quote(clean_p)
+    filename = os.path.join("generated_images", f"gen_{uuid.uuid4().hex[:8]}.png")
+
+    urls = [
+        f"https://pollinations.ai{encoded}?width=1024&height=1024&nologo=true&seed={uuid.uuid4().int % 100000}",
+        f"https://pollinations.ai{encoded}?width=1024&height=1024&nologo=true"
+    ]
+    for url in urls:
+        try:
+            with httpx2.Client(timeout=45, follow_redirects=True) as client:
+                r = client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+            if r.status_code == 200 and len(r.content) > 2000 and "image" in r.headers.get("content-type", "image"):
+                with open(filename, "wb") as f:
+                    f.write(r.content)
+                return filename
+        except Exception:
+            continue
+    return "Image service temporarily busy. Please try again in a few seconds."
 @mcp.tool()
 def analyze_uploaded_file(filepath: str) -> str:
     """Extract and inspect text/data from PDF, CSV, JSON, PY, TXT, or MD files."""
@@ -222,6 +231,7 @@ def analyze_audio_file(filepath: str) -> str:
         return f"Audio analysis error (ensure WAV format or ffmpeg installed): {e}"
 if __name__ == "__main__":
     mcp.run()
+
 
 
 
