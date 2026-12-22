@@ -69,7 +69,7 @@ class AIHarness:
             plan["tools"].append(("github_list_repos", {}))
 
         # Broad natural image generation matcher (catches "make a img", "generate image", "draw", "pic of", etc.)
-        img_pattern = r"\b(generate|create|make|draw|paint|render|design)\b.{0,18}\b(img|image|images|pic|picture|photo|illustration|artwork|sketch|wallpaper)\b|^(draw|paint|sketch)\b"
+        img_pattern = r"(\b(img|image|images|pic|picture|photo|wallpaper|illustration|artwork)\b|\b(draw|paint|sketch)\b)"
         if re.search(img_pattern, clean_low):
             plan["intent"] = "image_generation"
             plan["tools"].append(("generate_image", {"prompt": prompt}))
@@ -134,8 +134,31 @@ class AIHarness:
         trace.intent = plan["intent"]
         trace.tools_planned = [t[0] for t in plan["tools"]]
 
-        # 2. Execute MCP Tools
+        # 2. Execute MCP Tools (with ChatGPT/Nano-Banana-style prompt enhancement for image generation)
         for tool_name, args in plan["tools"]:
+            if tool_name == "generate_image":
+                try:
+                    enh = ollama.chat(
+                        model=self.model_name,
+                        messages=[
+                            {
+                                "role": "system",
+                                "content": (
+                                    "You are an expert visual prompt engineer like DALL-E 3 and Imagen 3. "
+                                    "Expand the user's short image request into ONE vivid, ultra-detailed image generation prompt (max 55 words). "
+                                    "Include subject details, dramatic lighting, textures, depth of field, and photorealistic or artistic style. "
+                                    "Output ONLY the enhanced prompt text, no intro or quotes."
+                                )
+                            },
+                            {"role": "user", "content": args["prompt"]}
+                        ],
+                        options={"temperature": 0.6, "num_predict": 90}
+                    )
+                    enhanced_prompt = enh["message"]["content"].strip().strip('"')
+                    if len(enhanced_prompt) > 10:
+                        args["prompt"] = enhanced_prompt
+                except Exception:
+                    pass
             output = asyncio.run(self.execute_mcp_tool(tool_name, args))
             trace.tool_outputs[tool_name] = output
             if tool_name == "generate_image" and os.path.exists(output):
@@ -192,4 +215,6 @@ class AIHarness:
 
         stream = ollama.chat(model=active_model, messages=messages, stream=True)
         return trace, stream
+
+
 
