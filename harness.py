@@ -35,15 +35,14 @@ class AIHarness:
         self.web_enabled = web_enabled
 
     async def execute_mcp_tool(self, tool_name: str, arguments: Dict[str, Any]) -> str:
-        if not os.path.exists("mcp_server.py"):
-            return ""
-        server_params = StdioServerParameters(command=sys.executable, args=["mcp_server.py"], cwd=os.getcwd())
         try:
-            async with stdio_client(server_params) as (read, write):
-                async with ClientSession(read, write) as session:
-                    await session.initialize()
-                    result = await session.call_tool(tool_name, arguments=arguments)
-                    return result.content[0].text if result.content else ""
+            import importlib
+            import mcp_server
+            importlib.reload(mcp_server)
+            fn = getattr(mcp_server, tool_name, None)
+            if callable(fn):
+                return str(fn(**arguments))
+            return f"Tool '{tool_name}' not found in mcp_server."
         except Exception as e:
             return f"Tool '{tool_name}' error: {e}"
 
@@ -215,6 +214,7 @@ class AIHarness:
 
         stream = ollama.chat(model=active_model, messages=messages, stream=True)
         return trace, stream
+
 
 
 
