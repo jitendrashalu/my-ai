@@ -140,14 +140,28 @@ with st.sidebar:
     with st.expander("Settings"):
         model_name = st.text_input("Model", value=DEFAULT_MODEL)
         top_k = st.slider("Memory depth", 2, 10, 5)
+        st.link_button("Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
         if st.button("Sync to GitHub", use_container_width=True):
             asyncio.run(run_mcp_tool("github_sync_and_push", {"commit_message": "Update My AI"}))
             st.rerun()
 
-# Centered ChatGPT-style welcome screen when empty
+# Centered ChatGPT-style welcome screen + quick Upload & GitHub access
 if not st.session_state.messages:
     st.markdown('<div class="hero-title">My AI</div>', unsafe_allow_html=True)
     st.markdown('<div class="hero-sub">What can I help with?</div>', unsafe_allow_html=True)
+
+    c_pad1, c_up, c_gh, c_pad2 = st.columns([1, 2, 2, 1])
+    with c_up:
+        with st.popover("📎 Upload Document", use_container_width=True):
+            quick_files = st.file_uploader("Select PDF, TXT, or MD", type=["pdf", "txt", "md"], accept_multiple_files=True, key="main_uploader")
+            if quick_files:
+                for f in quick_files:
+                    with open(f.name, "wb") as out:
+                        out.write(f.getbuffer())
+                st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
+                st.rerun()
+    with c_gh:
+        st.link_button("🌐 Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
 
 # Clean conversation history
 for msg in st.session_state.messages:
@@ -189,3 +203,4 @@ if prompt:
         placeholder.markdown(full_reply)
 
     st.session_state.messages.append({"role": "assistant", "content": full_reply})
+
