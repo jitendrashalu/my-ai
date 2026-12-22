@@ -2,7 +2,10 @@
 import re
 import sys
 import glob
+import json
+import uuid
 import asyncio
+from datetime import datetime
 import numpy as np
 import streamlit as st
 import ollama
@@ -11,11 +14,12 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 INDEX_FILE = "knowledge_base.npz"
+HISTORY_FILE = "chat_history.json"
 DEFAULT_MODEL = "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF"
 
 st.set_page_config(page_title="My AI", page_icon="✨", layout="centered", initial_sidebar_state="collapsed")
 
-# Interactive Motion-Flow CSS (Smooth keyframes, ambient glow, glassmorphism & micro-interactions)
+# Interactive Motion-Flow CSS
 st.markdown("""
 <style>
     @import url('https://googleapis.com');
@@ -29,7 +33,6 @@ st.markdown("""
         height: 0;
     }
 
-    /* Ambient subtle breathing background aura */
     .stApp {
         background: radial-gradient(circle at 50% 18%, rgba(99, 102, 241, 0.10) 0%, rgba(168, 85, 247, 0.05) 35%, transparent 70%);
     }
@@ -40,7 +43,6 @@ st.markdown("""
         padding-bottom: 6.5rem;
     }
 
-    /* Keyframe animations */
     @keyframes fadeSlideUp {
         0% { opacity: 0; transform: translateY(16px) scale(0.98); filter: blur(4px); }
         100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
@@ -57,7 +59,6 @@ st.markdown("""
         50% { transform: scale(1.06); box-shadow: 0 0 38px rgba(168, 85, 247, 0.65); }
     }
 
-    /* Animated hero orb + gradient title */
     .hero-wrap {
         text-align: center;
         margin-top: 13vh;
@@ -98,7 +99,6 @@ st.markdown("""
         font-weight: 400;
     }
 
-    /* Interactive glass buttons with smooth hover lift */
     div.stButton > button, div[data-testid="stPopover"] > button, a[data-testid="stBaseLinkButton-secondary"] {
         border-radius: 14px !important;
         border: 1px solid rgba(148, 163, 184, 0.22) !important;
@@ -113,7 +113,6 @@ st.markdown("""
         box-shadow: 0 8px 24px -6px rgba(99, 102, 241, 0.32) !important;
     }
 
-    /* Smooth message entrance & ChatGPT-style bubbles */
     div[data-testid="stChatMessage"] {
         animation: fadeSlideUp 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         background: transparent;
@@ -130,7 +129,6 @@ st.markdown("""
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
     }
 
-    /* Glowing pill chat input bar */
     div[data-testid="stChatInput"] {
         border-radius: 22px !important;
         transition: box-shadow 0.3s ease !important;
@@ -141,6 +139,26 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
+# --- Persistent Chat History Helpers ---
+def load_all_chats() -> dict:
+    if os.path.exists(HISTORY_FILE):
+        try:
+            with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+def save_all_chats(chats: dict):
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(chats, f, ensure_ascii=False, indent=2)
+
+def create_new_chat():
+    chat_id = str(uuid.uuid4())[:8]
+    st.session_state.current_chat_id = chat_id
+    st.session_state.messages = []
+
+# --- RAG & MCP Helpers ---
 def smart_chunk(text, max_chars=800, overlap=150):
     text = re.sub(r"\s+", " ", text).strip()
     sentences = re.split(r"(?<=[.!?]) +", text)
@@ -201,17 +219,50 @@ async def run_mcp_tool(tool_name: str, arguments: dict):
             result = await session.call_tool(tool_name, arguments=arguments)
             return result.content[0].text if result.content else ""
 
+# --- Session State Init ---
 if "chunks" not in st.session_state:
     st.session_state.chunks, st.session_state.embeddings = build_or_load_index()
+if "all_chats" not in st.session_state:
+    st.session_state.all_chats = load_all_chats()
+if "current_chat_id" not in st.session_state:
+    create_new_chat()
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# Minimalist collapsed sidebar
+# --- ChatGPT & Gemini-Style History Sidebar ---
 with st.sidebar:
     st.markdown("### ✨ My AI")
-    if st.button("＋ New Chat", use_container_width=True):
-        st.session_state.messages = []
+    if st.button("＋ New Chat", use_container_width=True, type="primary"):
+        create_new_chat()
         st.rerun()
+
+    st.divider()
+    st.caption("Recent Chats")
+    history_search = st.text_input("Search chats", placeholder="🔍 Filter history...", label_visibility="collapsed")
+
+    sorted_chats = sorted(
+        st.session_state.all_chats.items(),
+        key=lambda x: x[1].get("updated_at", ""),
+        reverse=True
+    )
+
+    for cid, cdata in sorted_chats:
+        title = cdata.get("title", "Untitled Chat")
+        if history_search and history_search.lower() not in title.lower():
+            continue
+        col_title, col_del = st.columns([5, 1])
+        is_active = (cid == st.session_state.current_chat_id)
+        label = f"💬 {title}" if is_active else title
+        if col_title.button(label, key=f"open_{cid}", use_container_width=True):
+            st.session_state.current_chat_id = cid
+            st.session_state.messages = list(cdata.get("messages", []))
+            st.rerun()
+        if col_del.button("🗑️", key=f"del_{cid}", help="Delete chat"):
+            del st.session_state.all_chats[cid]
+            save_all_chats(st.session_state.all_chats)
+            if is_active:
+                create_new_chat()
+            st.rerun()
 
     st.divider()
     uploaded_files = st.file_uploader("Attach files", type=["pdf", "txt", "md"], accept_multiple_files=True, label_visibility="collapsed")
@@ -228,10 +279,10 @@ with st.sidebar:
         web_search_on = st.toggle("Live Internet Access", value=True)
         st.link_button("Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
         if st.button("Sync to GitHub", use_container_width=True):
-            asyncio.run(run_mcp_tool("github_sync_and_push", {"commit_message": "Update My AI Motion UI"}))
+            asyncio.run(run_mcp_tool("github_sync_and_push", {"commit_message": "Add persistent chat history"}))
             st.rerun()
 
-# Animated Motion-Flow Welcome Screen
+# --- Animated Motion-Flow Welcome Screen ---
 if not st.session_state.messages:
     st.markdown("""
     <div class="hero-wrap">
@@ -254,7 +305,7 @@ if not st.session_state.messages:
     with c_gh:
         st.link_button("🌐 Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
 
-# Conversation stream
+# --- Conversation Stream ---
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
@@ -302,3 +353,13 @@ if prompt:
 
     st.session_state.messages.append({"role": "assistant", "content": full_reply})
 
+    # Persist chat thread to chat_history.json
+    cid = st.session_state.current_chat_id
+    existing_title = st.session_state.all_chats.get(cid, {}).get("title")
+    chat_title = existing_title or (prompt[:34] + ("..." if len(prompt) > 34 else ""))
+    st.session_state.all_chats[cid] = {
+        "title": chat_title,
+        "updated_at": datetime.now().isoformat(),
+        "messages": st.session_state.messages
+    }
+    save_all_chats(st.session_state.all_chats)
