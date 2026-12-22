@@ -181,8 +181,48 @@ def generate_image(prompt: str) -> str:
         return filename
     except Exception as e:
         return f"Image generation error: {e}"
+@mcp.tool()
+def analyze_uploaded_file(filepath: str) -> str:
+    """Extract and inspect text/data from PDF, CSV, JSON, PY, TXT, or MD files."""
+    if not os.path.exists(filepath):
+        return f"Error: {filepath} not found."
+    ext = os.path.splitext(filepath)[1].lower()
+    try:
+        if ext == ".pdf":
+            from pypdf import PdfReader
+            reader = PdfReader(filepath)
+            pages = [f"[Page {i+1}] {p.extract_text() or ''}" for i, p in enumerate(reader.pages[:15])]
+            return "\n".join(pages)[:12000]
+        else:
+            with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
+                return f.read()[:12000]
+    except Exception as e:
+        return f"File analysis error: {e}"
+
+@mcp.tool()
+def analyze_audio_file(filepath: str) -> str:
+    """Transcribe an uploaded WAV/MP3/M4A/OGG audio file into text for AI analysis."""
+    if not os.path.exists(filepath):
+        return f"Error: {filepath} not found."
+    try:
+        import speech_recognition as sr
+        import subprocess
+        wav_path = filepath
+        if not filepath.lower().endswith(".wav"):
+            wav_path = filepath + ".converted.wav"
+            subprocess.run(["ffmpeg", "-y", "-i", filepath, wav_path], capture_output=True, check=True)
+        recognizer = sr.Recognizer()
+        with sr.AudioFile(wav_path) as source:
+            audio_data = recognizer.record(source)
+        transcript = recognizer.recognize_google(audio_data)
+        if wav_path != filepath and os.path.exists(wav_path):
+            os.remove(wav_path)
+        return f"[Audio Transcript]: {transcript}"
+    except Exception as e:
+        return f"Audio analysis error (ensure WAV format or ffmpeg installed): {e}"
 if __name__ == "__main__":
     mcp.run()
+
 
 
 

@@ -375,7 +375,7 @@ with st.bottom:
         submission = st.chat_input(
             "Message My AI...",
             accept_file="multiple",
-            file_type=["pdf", "txt", "md", "csv", "py", "json", "png", "jpg", "jpeg", "webp"]
+            file_type=["pdf", "txt", "md", "csv", "py", "json", "png", "jpg", "jpeg", "webp", "wav", "mp3", "m4a", "ogg"]
         )
     with bar_mic:
         voice_audio = st.audio_input("🎙️", label_visibility="collapsed")
@@ -396,10 +396,12 @@ if voice_audio is not None:
         except Exception as e:
             st.toast(f"Voice input error: {e}")
 attached_image_path = None
+agent_attachment_context = ""
 if submission:
     if getattr(submission, "files", None):
         os.makedirs("uploaded_images", exist_ok=True)
-        saved_docs = []
+        os.makedirs("uploaded_audio", exist_ok=True)
+        saved_docs, saved_audio = [], []
         for f in submission.files:
             ext = os.path.splitext(f.name)[1].lower()
             if ext in {".png", ".jpg", ".jpeg", ".webp"}:
@@ -407,18 +409,33 @@ if submission:
                 with open(img_dest, "wb") as out:
                     out.write(f.getbuffer())
                 attached_image_path = img_dest
+            elif ext in {".wav", ".mp3", ".m4a", ".ogg"}:
+                aud_dest = os.path.join("uploaded_audio", f.name)
+                with open(aud_dest, "wb") as out:
+                    out.write(f.getbuffer())
+                saved_audio.append(aud_dest)
+                transcript = asyncio.run(run_mcp_tool("analyze_audio_file", {"filepath": aud_dest}))
+                agent_attachment_context += f"\n[Attached Audio: {f.name}]\n{transcript}\n"
             else:
                 with open(f.name, "wb") as out:
                     out.write(f.getbuffer())
                 saved_docs.append(f.name)
+                extracted = asyncio.run(run_mcp_tool("analyze_uploaded_file", {"filepath": f.name}))
+                agent_attachment_context += f"\n[Attached File: {f.name}]\n{extracted}\n"
         if saved_docs:
             st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
-            st.toast(f"Indexed: {', '.join(saved_docs)}")
+            st.toast(f"Analyzed & indexed: {', '.join(saved_docs)}")
+        if saved_audio:
+            st.toast(f"Transcribed audio: {', '.join(os.path.basename(a) for a in saved_audio)}")
+
     prompt = submission.text.strip() if submission.text else None
-    if not prompt and attached_image_path:
-        prompt = "Describe and analyze this image in detail."
-    elif not prompt and getattr(submission, "files", None):
-        prompt = f"Summarize the attached file(s): {', '.join(saved_docs)}"
+    if not prompt:
+        if attached_image_path:
+            prompt = "Describe and analyze this image in detail."
+        elif saved_audio:
+            prompt = "Summarize and answer the key points from the attached audio."
+        elif saved_docs:
+            prompt = f"Analyze and summarize the attached file(s): {', '.join(saved_docs)}"
 
 if prompt:
     # Image Generation trigger (e.g. "generate image of...", "create an image...", "draw...")
@@ -481,6 +498,7 @@ if prompt:
         "- For simple questions, give a crisp, direct answer first followed by helpful context.\n"
         "- Silently synthesize any relevant details from Local Knowledge or Live Web Results below without mentioning internal tools, RAG, MCP, or search snippets.\n"
         "- If Live Web Results are unrelated to a pure coding, math, or creative prompt, rely on your own knowledge.\n\n"
+        f"Attached File/Audio Analysis:\n{agent_attachment_context if agent_attachment_context else 'None'}\n\n"
         f"Local Knowledge:\n{chr(10).join(retrieved_chunks) if retrieved_chunks else 'None'}\n\n"
         f"Live Web Results:\n{web_context if web_context else 'None'}"
     )
@@ -530,6 +548,7 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
 
