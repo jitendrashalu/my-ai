@@ -435,7 +435,6 @@ name = "my-ai"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "httpx" },
     { name = "mcp" },
     { name = "numpy" },
     { name = "ollama" },
@@ -445,7 +444,6 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "httpx", specifier = ">=0.29.0" },
     { name = "mcp", specifier = ">=2.4.0" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "ollama", specifier = ">=0.6.5" },
