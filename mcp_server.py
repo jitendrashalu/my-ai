@@ -82,9 +82,10 @@ def generate_image(prompt: str) -> str:
     ).strip() or prompt.strip()
 
     studio_prompt = (
-        f"Ultra-realistic National Geographic style photography of {clean_p}, "
-        "intricate fur and skin micro-details, dramatic golden-hour rim lighting, "
-        "shallow depth of field, shot on Sony A7R V 85mm f/1.4 GM lens, 8k uhd, sharp focus"
+        f"Clean full-bleed raw candid photography of {clean_p}, "
+        "intricate micro-details, dramatic golden-hour rim lighting, "
+        "shallow depth of field, shot on 85mm f/1.4 prime lens, 8k uhd, sharp focus, "
+        "clean unobstructed frame, no text, no logos, no watermarks, no borders, no signatures"
     )
 
     cf_acc = os.getenv("CF_ACCOUNT_ID", "").strip()
@@ -130,6 +131,9 @@ def generate_image(prompt: str) -> str:
 
     # 4K Super-Resolution Lanczos Upscale + Micro-Contrast Sharpening
     img = img.convert("RGB")
+    # Crop outer 3% border to remove any corner badges/watermarks cleanly
+    w, h = img.size
+    img = img.crop((int(w * 0.03), int(h * 0.03), int(w * 0.97), int(h * 0.97)))
     target_w = 3840
     target_h = int(img.height * (target_w / img.width))
     img = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
@@ -193,6 +197,7 @@ def github_sync_and_push(commit_message: str = "Update via My AI", branch: str =
 
 if __name__ == "__main__":
     mcp.run()
+
 
 
 
