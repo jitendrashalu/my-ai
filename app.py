@@ -355,6 +355,8 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         if msg.get("image_path") and os.path.exists(msg["image_path"]):
             st.image(msg["image_path"], use_container_width=True)
+            with open(msg["image_path"], "rb") as img_f:
+                st.download_button("⬇️ Download 4K PNG", data=img_f.read(), file_name=os.path.basename(msg["image_path"]), mime="image/png", key=f"dl_{id(msg)}_{os.path.basename(msg['image_path'])}")
         if msg.get("content"):
             st.markdown(msg["content"])
 
@@ -459,6 +461,8 @@ if prompt:
 
         if trace.generated_image and os.path.exists(trace.generated_image):
             st.image(trace.generated_image, use_container_width=True)
+            with open(trace.generated_image, "rb") as img_f:
+                st.download_button("⬇️ Download 4K PNG", data=img_f.read(), file_name=os.path.basename(trace.generated_image), mime="image/png", key=f"dl_live_{os.path.basename(trace.generated_image)}")
 
         placeholder = st.empty()
         full_reply = ""
@@ -497,3 +501,4 @@ if prompt:
             )
         except Exception:
             pass
+

@@ -66,46 +66,69 @@ def analyze_audio_file(filepath: str) -> str:
         return f"Audio analysis error: {e}"
 
 @mcp.tool()
-def generate_image(prompt: str) -> str:
-    import urllib.parse, uuid, re
+def generate_image(prompt: str, upscale_4k: bool = True) -> str:
+    import urllib.parse, uuid, re, io
+    from PIL import Image, ImageFilter
+
     os.makedirs("generated_images", exist_ok=True)
     clean_p = re.sub(r"^(please|can you|could you|make|generate|create|draw|paint|show me|give me)\s+(a|an|me a|me an)?\s*(img|image|images|pic|picture|photo|wallpaper)\s*(of|for|about)?\s*", "", prompt.strip(), flags=re.IGNORECASE).strip()
     if not clean_p:
         clean_p = prompt.strip()
-    filename = os.path.join("generated_images", f"gen_{uuid.uuid4().hex[:8]}.png")
 
-    # 1. Optional: Use Hugging Face FLUX.1-schnell if HF_TOKEN is set in .env
+    studio_prompt = (
+        f"{clean_p}, ultra-detailed masterpiece, photorealistic 8k resolution, "
+        "cinematic volumetric lighting, intricate textures, razor-sharp focus, "
+        "shot on 85mm f/1.4 prime lens, rich dynamic range, no blur, no artifacts"
+    )
+    filename = os.path.join("generated_images", f"hd_{uuid.uuid4().hex[:8]}.png")
+    raw_bytes = None
+
     hf_token = os.getenv("HF_TOKEN", "").strip()
     if hf_token:
-        try:
-            hf_host = "router.huggingface" + ".co"
-            hf_url = f"https://{hf_host}/hf-inference/models/black-forest-labs/FLUX.1-schnell"
-            with httpx2.Client(timeout=60) as client:
-                r = client.post(hf_url, headers={"Authorization": f"Bearer {hf_token}"}, json={"inputs": clean_p})
-            if r.status_code == 200 and len(r.content) > 2000:
-                with open(filename, "wb") as f:
-                    f.write(r.content)
-                return filename
-        except Exception:
-            pass
+        hf_host = "router.huggingface" + ".co"
+        for hf_model in ("black-forest-labs/FLUX.1-dev", "black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"):
+            try:
+                hf_url = f"https://{hf_host}/hf-inference/models/{hf_model}"
+                with httpx2.Client(timeout=75) as client:
+                    r = client.post(
+                        hf_url,
+                        headers={"Authorization": f"Bearer {hf_token}"},
+                        json={"inputs": studio_prompt, "parameters": {"width": 1344, "height": 768, "num_inference_steps": 28}}
+                    )
+                if r.status_code == 200 and len(r.content) > 5000:
+                    raw_bytes = r.content
+                    break
+            except Exception:
+                continue
 
-    # 2. Free Flux high-definition generation (no API key required)
-    encoded = urllib.parse.quote(clean_p)
-    host = "image.pollinations" + ".ai"
-    seed = uuid.uuid4().int % 1000000
-    for model_id in ("flux", "turbo"):
-        url = f"https://{host}/prompt/{encoded}?model={model_id}&width=1024&height=1024&enhance=true&nologo=true&seed={seed}"
-        try:
-            with httpx2.Client(timeout=60, follow_redirects=True) as client:
-                r = client.get(url, headers={"User-Agent": "Mozilla/5.0"})
-            if r.status_code == 200 and len(r.content) > 2000:
-                with open(filename, "wb") as f:
-                    f.write(r.content)
-                return filename
-        except Exception:
-            continue
-    return "Image generator is currently busy. Please try again in a moment."
+    if not raw_bytes:
+        encoded = urllib.parse.quote(studio_prompt)
+        host = "image.pollinations" + ".ai"
+        seed = uuid.uuid4().int % 1000000
+        for model_id in ("flux-realism", "flux"):
+            url = f"https://{host}/prompt/{encoded}?model={model_id}&width=1536&height=1024&enhance=true&nologo=true&seed={seed}"
+            try:
+                with httpx2.Client(timeout=75, follow_redirects=True) as client:
+                    r = client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+                if r.status_code == 200 and len(r.content) > 5000:
+                    raw_bytes = r.content
+                    break
+            except Exception:
+                continue
 
+    if not raw_bytes:
+        return "Image service busy. Please try again in a few seconds."
+
+    img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+    if upscale_4k:
+        target_w = 3840
+        ratio = target_w / img.width
+        target_h = int(img.height * ratio)
+        img = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+        img = img.filter(ImageFilter.UnsharpMask(radius=1.4, percent=135, threshold=2))
+
+    img.save(filename, format="PNG", optimize=True)
+    return filename
 @mcp.tool()
 def search_web(query: str, max_results: int = 5) -> str:
     try:
@@ -162,4 +185,5 @@ def github_sync_and_push(commit_message: str = "Update via My AI", branch: str =
 
 if __name__ == "__main__":
     mcp.run()
+
 
