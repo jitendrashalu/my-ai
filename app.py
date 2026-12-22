@@ -391,7 +391,8 @@ if voice_audio is not None:
             recognizer = sr.Recognizer()
             with sr.AudioFile(io.BytesIO(audio_bytes)) as source:
                 audio_data = recognizer.record(source)
-            prompt = recognizer.recognize_google(audio_data)
+            prompt = recognizer.recognize_google(audio_data).strip()
+            st.toast(f"🎙️ Heard: {prompt}")
         except Exception as e:
             st.toast(f"Voice input error: {e}")
 attached_image_path = None
@@ -421,8 +422,9 @@ if submission:
 
 if prompt:
     # Image Generation trigger (e.g. "generate image of...", "create an image...", "draw...")
-    gen_triggers = ("generate image", "generate an image", "create image", "create an image", "draw ", "make an image")
-    if os.path.exists("mcp_server.py") and prompt.lower().startswith(gen_triggers):
+    gen_triggers = ("generate image", "generate an image", "generate a image", "create image", "create an image", "draw ", "make an image", "paint ")
+    clean_lower = re.sub(r"^(please|can you|could you|hey my ai|my ai)[,\s]+", "", prompt.lower()).strip()
+    if os.path.exists("mcp_server.py") and clean_lower.startswith(gen_triggers):
         st.session_state.messages.append({"role": "user", "content": prompt})
         with st.chat_message("user"):
             st.markdown(prompt)
@@ -519,6 +521,7 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
 
