@@ -6,3 +6,6 @@ chroma_db/
 mcp_config.json
 
 chat_history.json
+
+generated_images/
+uploaded_images/

@@ -309,7 +309,8 @@ with st.sidebar:
 
     st.divider()
     with st.expander("⚙️ Settings"):
-        model_name = st.text_input("Model", value=DEFAULT_MODEL)
+        model_name = st.text_input("Chat Model", value=DEFAULT_MODEL)
+        vision_model = st.text_input("Vision Model (for images)", value="moondream")
         top_k = st.slider("Memory depth", 2, 10, 5)
         web_search_on = st.toggle("Live Internet Access", value=True)
         st.divider()
@@ -360,29 +361,69 @@ if not st.session_state.messages:
 # --- Conversation Stream ---
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+        if msg.get("image_path") and os.path.exists(msg["image_path"]):
+            st.image(msg["image_path"], use_container_width=True)
+        if msg.get("content"):
+            st.markdown(msg["content"])
 
 submission = st.chat_input(
     "Message My AI...",
     accept_file="multiple",
-    file_type=["pdf", "txt", "md", "csv", "py", "json"]
+    file_type=["pdf", "txt", "md", "csv", "py", "json", "png", "jpg", "jpeg", "webp"]
 )
 
 prompt = None
+attached_image_path = None
 if submission:
     if getattr(submission, "files", None):
-        saved_names = []
+        os.makedirs("uploaded_images", exist_ok=True)
+        saved_docs = []
         for f in submission.files:
-            with open(f.name, "wb") as out:
-                out.write(f.getbuffer())
-            saved_names.append(f.name)
-        st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
-        st.toast(f"Attached & indexed: {', '.join(saved_names)}")
+            ext = os.path.splitext(f.name)[1].lower()
+            if ext in {".png", ".jpg", ".jpeg", ".webp"}:
+                img_dest = os.path.join("uploaded_images", f.name)
+                with open(img_dest, "wb") as out:
+                    out.write(f.getbuffer())
+                attached_image_path = img_dest
+            else:
+                with open(f.name, "wb") as out:
+                    out.write(f.getbuffer())
+                saved_docs.append(f.name)
+        if saved_docs:
+            st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
+            st.toast(f"Indexed: {', '.join(saved_docs)}")
     prompt = submission.text.strip() if submission.text else None
-    if not prompt and getattr(submission, "files", None):
-        prompt = f"Summarize the attached file(s): {', '.join(saved_names)}"
+    if not prompt and attached_image_path:
+        prompt = "Describe and analyze this image in detail."
+    elif not prompt and getattr(submission, "files", None):
+        prompt = f"Summarize the attached file(s): {', '.join(saved_docs)}"
 
 if prompt:
+    # Image Generation trigger (e.g. "generate image of...", "create an image...", "draw...")
+    gen_triggers = ("generate image", "generate an image", "create image", "create an image", "draw ", "make an image")
+    if os.path.exists("mcp_server.py") and prompt.lower().startswith(gen_triggers):
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
+        with st.chat_message("assistant"):
+            with st.spinner("Generating image..."):
+                img_path = asyncio.run(run_mcp_tool("generate_image", {"prompt": prompt}))
+            if os.path.exists(img_path):
+                st.image(img_path, use_container_width=True)
+                reply_text = f"Generated image for: *{prompt}*"
+            else:
+                reply_text = img_path
+                img_path = None
+            st.markdown(reply_text)
+        st.session_state.messages.append({"role": "assistant", "content": reply_text, "image_path": img_path})
+        cid = st.session_state.current_chat_id
+        st.session_state.all_chats[cid] = {
+            "title": prompt[:32] + ("..." if len(prompt) > 32 else ""),
+            "updated_at": datetime.now().isoformat(),
+            "messages": st.session_state.messages
+        }
+        save_all_chats(st.session_state.all_chats)
+        st.rerun()
     if os.path.exists("mcp_server.py") and prompt.lower().startswith("delete "):
         target_name = prompt[7:].strip().strip('"').strip("'")
         del_result = asyncio.run(run_mcp_tool("delete_workspace_file", {"filename": target_name}))
@@ -391,8 +432,10 @@ if prompt:
         st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
         st.rerun()
 
-    st.session_state.messages.append({"role": "user", "content": prompt})
+    st.session_state.messages.append({"role": "user", "content": prompt, "image_path": attached_image_path})
     with st.chat_message("user"):
+        if attached_image_path:
+            st.image(attached_image_path, use_container_width=True)
         st.markdown(prompt)
 
     retrieved_chunks = retrieve_context(prompt, st.session_state.chunks, st.session_state.embeddings, top_k=top_k)
@@ -415,7 +458,14 @@ if prompt:
     with st.chat_message("assistant"):
         placeholder = st.empty()
         full_reply = ""
-        stream = ollama.chat(model=model_name, messages=history_messages, stream=True)
+        active_model = vision_model if attached_image_path else model_name
+        clean_history = []
+        for m in history_messages:
+            entry = {"role": m["role"], "content": m["content"]}
+            if m.get("image_path") and os.path.exists(m["image_path"]):
+                entry["images"] = [m["image_path"]]
+            clean_history.append(entry)
+        stream = ollama.chat(model=active_model, messages=clean_history, stream=True)
         for chunk in stream:
             full_reply += chunk["message"]["content"]
             placeholder.markdown(full_reply + " ●")
@@ -433,5 +483,8 @@ if prompt:
         "messages": st.session_state.messages
     }
     save_all_chats(st.session_state.all_chats)
+
+
+
 
 

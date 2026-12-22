@@ -162,8 +162,29 @@ def ingest_hf_dataset(dataset_name: str, split: str = "train", text_column: str 
         return f"Ingested {len(lines)} rows from '{dataset_name}' into '{safe_name}'. Rebuild index to search."
     except Exception as e:
         return f"Hugging Face dataset error: {e}"
+@mcp.tool()
+def generate_image(prompt: str) -> str:
+    """Generate an image from a text prompt using Pollinations AI and save it locally."""
+    try:
+        import urllib.parse
+        import uuid
+        os.makedirs("generated_images", exist_ok=True)
+        encoded = urllib.parse.quote(prompt.strip())
+        url = f"https://pollinations.ai{encoded}?width=1024&height=1024&nologo=true"
+        with httpx2.Client(timeout=45, follow_redirects=True) as client:
+            r = client.get(url)
+        if r.status_code != 200:
+            return f"Image generation failed ({r.status_code})."
+        filename = os.path.join("generated_images", f"gen_{uuid.uuid4().hex[:8]}.png")
+        with open(filename, "wb") as f:
+            f.write(r.content)
+        return filename
+    except Exception as e:
+        return f"Image generation error: {e}"
 if __name__ == "__main__":
     mcp.run()
+
+
 
 
 
