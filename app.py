@@ -369,7 +369,7 @@ for msg in st.session_state.messages:
         if msg.get("content"):
             st.markdown(msg["content"])
 
-with st._bottom:
+with st.bottom:
     bar_chat, bar_mic = st.columns([8.5, 1.5], vertical_alignment="bottom")
     with bar_chat:
         submission = st.chat_input(
@@ -519,6 +519,7 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
 
