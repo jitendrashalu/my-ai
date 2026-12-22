@@ -362,7 +362,25 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-prompt = st.chat_input("Message My AI...")
+submission = st.chat_input(
+    "Message My AI...",
+    accept_file="multiple",
+    file_type=["pdf", "txt", "md", "csv", "py", "json"]
+)
+
+prompt = None
+if submission:
+    if getattr(submission, "files", None):
+        saved_names = []
+        for f in submission.files:
+            with open(f.name, "wb") as out:
+                out.write(f.getbuffer())
+            saved_names.append(f.name)
+        st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
+        st.toast(f"Attached & indexed: {', '.join(saved_names)}")
+    prompt = submission.text.strip() if submission.text else None
+    if not prompt and getattr(submission, "files", None):
+        prompt = f"Summarize the attached file(s): {', '.join(saved_names)}"
 
 if prompt:
     if os.path.exists("mcp_server.py") and prompt.lower().startswith("delete "):
@@ -415,4 +433,5 @@ if prompt:
         "messages": st.session_state.messages
     }
     save_all_chats(st.session_state.all_chats)
+
 
