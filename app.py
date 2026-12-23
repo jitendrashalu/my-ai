@@ -347,10 +347,19 @@ def build_or_load_index(force_rebuild=False):
     np.savez(INDEX_FILE, chunks=np.array(chunks, dtype=object), embeddings=embeddings)
     return chunks, embeddings
 
+_QUERY_EMB_CACHE = {}
+
 def retrieve_context(query, chunks, embeddings, top_k=5):
     if not chunks or len(embeddings) == 0:
         return []
-    q_emb = np.array(ollama.embeddings(model="nomic-embed-text", prompt=query)["embedding"])
+    q_key = query.strip().lower()
+    if q_key in _QUERY_EMB_CACHE:
+        q_emb = _QUERY_EMB_CACHE[q_key]
+    else:
+        q_emb = np.array(ollama.embeddings(model="nomic-embed-text", prompt=query)["embedding"])
+        if len(_QUERY_EMB_CACHE) > 256:
+            _QUERY_EMB_CACHE.pop(next(iter(_QUERY_EMB_CACHE)))
+        _QUERY_EMB_CACHE[q_key] = q_emb
     norms = np.linalg.norm(embeddings, axis=1) * np.linalg.norm(q_emb)
     sims = np.dot(embeddings, q_emb) / np.where(norms == 0, 1e-10, norms)
     top_indices = np.argsort(sims)[::-1][:top_k]
@@ -428,6 +437,13 @@ with st.sidebar:
         voice_reply_on = st.toggle("🎙️ Spoken Voice Replies", value=True)
         reasoning_on = st.toggle("🧠 Deep Reasoning", value=True)
         auto_route_on = st.toggle("🔀 Auto Model Routing", value=True)
+        cache_on = st.toggle("⚡ Semantic & Tool Caching", value=True)
+        c_stats = AIHarness.get_cache_stats()
+        st.caption(f"Cache: {c_stats['hit_rate']} hit rate ({c_stats['hits']} hits / {c_stats['cached_responses']} saved)")
+        if st.button("🧹 Clear AI Cache", use_container_width=True):
+            AIHarness.clear_caches()
+            _QUERY_EMB_CACHE.clear()
+            st.toast("AI caches cleared!")
         show_trace = st.toggle("🔍 Show Harness Trace & Eval", value=True)
         if st.button("🧪 Run Harness Eval Benchmark", use_container_width=True):
             ev_h = AIHarness(model_name=model_name, vision_model=vision_model, auto_route=True)
@@ -697,7 +713,7 @@ if prompt:
             st.image(attached_image_path, use_container_width=True)
         st.markdown(prompt)
 
-    harness = AIHarness(model_name=model_name, vision_model=vision_model, web_enabled=web_search_on, auto_route=auto_route_on)
+    harness = AIHarness(model_name=model_name, vision_model=vision_model, web_enabled=web_search_on, auto_route=auto_route_on, cache_enabled=cache_on)
     rag_fn = (lambda q: retrieve_context(q, st.session_state.chunks, st.session_state.embeddings, top_k=top_k)) if st.session_state.chunks else None
 
     with st.chat_message("assistant"):
@@ -716,7 +732,7 @@ if prompt:
             with st.expander("🧠 AI Harness Trace, Routing & Evaluation", expanded=False):
                 ev = trace.eval_metrics
                 st.markdown(
-                    f"**Intent:** `{trace.intent}` | **Routed Model:** `{trace.routed_model}` ({trace.routing_reason})\n\n"
+                    f"**Intent:** `{trace.intent}` | **Cache:** `{trace.cache_status}` | **Routed Model:** `{trace.routed_model}` ({trace.routing_reason})\n\n"
                     f"**Tools:** `{', '.join(trace.tools_planned) or 'None'}` | **Tool Accuracy:** `{ev.get('tool_success_rate')}` | "
                     f"**Grounding:** `{ev.get('grounding_mode')}` (`{ev.get('grounding_sources')}` sources) | **Latency:** `{ev.get('orchestration_latency_ms')} ms`\n\n"
                     f"🛡️ **Trust Status:** `{trace.trust_report.get('status', 'VERIFIED_PASS')}` ({trace.trust_report.get('reason', 'Clean')}) | **Output Contract:** `{trace.trust_report.get('contract_status', 'Active')}`"
@@ -779,6 +795,7 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
 
