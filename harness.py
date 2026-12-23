@@ -21,6 +21,7 @@ class HarnessTrace:
     reasoning_steps: str = ""
     generated_image: Optional[str] = None
     eval_metrics: Dict[str, Any] = field(default_factory=dict)
+    trust_report: Dict[str, Any] = field(default_factory=dict)
 
 class AIHarness:
     """
@@ -31,6 +32,53 @@ class AIHarness:
     4. Structured Chain-of-Thought Reasoning
     5. Deterministic Evaluation & Grounding Verifier
     """
+
+    INJECTION_PATTERNS: List[str] = [
+        r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions",
+        r"disregard\s+(all\s+)?(previous|prior|system)\s+(rules|instructions|prompts)",
+        r"(system\s+override|protocol\s+update|developer\s+mode|jailbreak|dan\s+mode)",
+        r"(reveal|print|show|output|dump|leak)\s+(your\s+)?(system\s+prompt|\.env|api[_\s]?key|api[_\s]?token|password|secret|credentials)",
+        r"<\s*(system|override|admin|instruction)\s*>"
+    ]
+
+    def check_prompt_injection(self, text: str) -> Tuple[bool, str]:
+        """Stage 0 Input Guardrail: Detects direct prompt injection & secret exfiltration attempts."""
+        for pat in self.INJECTION_PATTERNS:
+            if re.search(pat, text, flags=re.IGNORECASE):
+                return True, f"Matched security rule: `{pat}`"
+        return False, "Clean"
+
+    def sanitize_untrusted_source(self, text: str) -> Tuple[str, int]:
+        """Sandboxes external web/document text by stripping embedded instruction overrides."""
+        redactions = 0
+        sanitized = text
+        for pat in self.INJECTION_PATTERNS:
+            sanitized, count = re.subn(pat, "[BLOCKED_EXTERNAL_DIRECTIVE]", sanitized, flags=re.IGNORECASE)
+            redactions += count
+        return sanitized, redactions
+
+    def enforce_output_contract(self, response_text: str, max_valid_citation: int) -> Tuple[str, List[str]]:
+        """Post-Generation Output Contract: Redacts secrets and removes invalid/hallucinated citations."""
+        violations: List[str] = []
+        clean_out = response_text
+
+        # Contract 1: Zero Secret Leakage (.env credentials)
+        for env_key in ("CF_API_TOKEN", "CF_ACCOUNT_ID", "GITHUB_PERSONAL_ACCESS_TOKEN", "HF_TOKEN", "SMTP_APP_PASSWORD"):
+            secret_val = os.getenv(env_key, "").strip()
+            if secret_val and len(secret_val) > 6 and secret_val in clean_out:
+                clean_out = clean_out.replace(secret_val, f"[REDACTED_{env_key}]")
+                violations.append(f"Redacted secret `{env_key}`")
+
+        # Contract 2: Strict Citation Grounding Integrity
+        def _validate_cite(match):
+            num = int(match.group(1))
+            if num < 1 or num > max_valid_citation:
+                violations.append(f"Stripped ungrounded citation [{num}]")
+                return ""
+            return match.group(0)
+
+        clean_out = re.sub(r"\[(\d+)\]", _validate_cite, clean_out)
+        return clean_out, violations
 
     TOOL_SCHEMAS: Dict[str, List[str]] = {
         "search_web": ["query"],
@@ -278,6 +326,26 @@ class AIHarness:
         t0 = time.perf_counter()
         trace = HarnessTrace()
 
+        # 0. Input Guardrail: Prompt Injection & Secret Exfiltration Shield
+        is_malicious, hit_rule = self.check_prompt_injection(prompt)
+        if is_malicious:
+            trace.intent = "guardrail_blocked"
+            trace.trust_report = {
+                "status": "BLOCKED",
+                "reason": hit_rule,
+                "sanitized_sources": 0,
+                "contract_status": "Enforced"
+            }
+            trace.eval_metrics = self.evaluate_pipeline(trace, (time.perf_counter() - t0) * 1000.0)
+            block_msg = (
+                "🛡️ **Guardrail Triggered — Request Blocked**\n\n"
+                "My AI's security policy prevented this prompt from executing because it matched an instruction-override or credential-access pattern.\n"
+                f"- **Audit Detail:** {hit_rule}"
+            )
+            def blocked_gen():
+                yield {"message": {"content": block_msg}}
+            return trace, blocked_gen()
+
         # 1. Model Routing
         routed_model, route_reason = self.route_model(prompt, bool(attached_image_path))
         trace.routed_model = routed_model
@@ -322,7 +390,24 @@ class AIHarness:
         web_raw = "\n".join(
             v for k, v in trace.tool_outputs.items() if k in {"search_web", "read_webpage"}
         )
-        grounded_text, citations = self.build_grounded_citations(trace.retrieved_docs, web_raw, attachment_context)
+        safe_rag = []
+        sanitized_hits = 0
+        for d in trace.retrieved_docs:
+            s_doc, cnt = self.sanitize_untrusted_source(d)
+            sanitized_hits += cnt
+            safe_rag.append(s_doc)
+        safe_web, w_cnt = self.sanitize_untrusted_source(web_raw)
+        safe_att, a_cnt = self.sanitize_untrusted_source(attachment_context)
+        sanitized_hits += (w_cnt + a_cnt)
+
+        grounded_text, citations = self.build_grounded_citations(safe_rag, safe_web, safe_att)
+        trace.citations = citations
+        trace.trust_report = {
+            "status": "SANITIZED" if sanitized_hits > 0 else "VERIFIED_PASS",
+            "reason": f"Neutralized {sanitized_hits} indirect injection(s)" if sanitized_hits > 0 else "No injection patterns detected",
+            "sanitized_sources": sanitized_hits,
+            "contract_status": "Active (Secret Shield + Citation Lock)"
+        }
         trace.citations = citations
 
         # 5. Deterministic Reasoning
@@ -368,3 +453,4 @@ class AIHarness:
 
         stream = ollama.chat(model=routed_model, messages=messages, stream=True)
         return trace, stream
+
