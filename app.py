@@ -308,6 +308,29 @@ st.markdown("""
 button, [role=button], .tech-node, .stButton > button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform 0.12s ease, filter 0.15s ease !important; cursor: pointer; user-select: none; }
 button:active, [role=button]:active, .tech-node:active, .stButton > button:active { transform: scale(0.95) !important; filter: brightness(0.92); }
 @media (pointer: coarse) { button, .stButton > button { min-height: 44px !important; } }
+
+/* Restore Sidebar Chat History & Align Top Home Button */
+[data-testid="stSidebar"] {
+    display: flex !important;
+    visibility: visible !important;
+}
+[data-testid="collapsedControl"] {
+    display: flex !important;
+    visibility: visible !important;
+}
+[data-testid="stMainBlockContainer"] {
+    padding-top: 2.2rem !important;
+}
+div[data-testid="stHorizontalBlock"]:has(button) {
+    align-items: center !important;
+}
+button[kind="secondary"], .stButton > button {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    vertical-align: middle !important;
+    margin-top: 0 !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
