@@ -743,31 +743,112 @@ if prompt:
         except Exception:
             pass
 
-
-
-# Auto-scroll on new user input and during streaming output
+# Auto-scroll on new user input and during streaming output (ChatGPT/Gemini style)
 import streamlit.components.v1 as _components
 _components.html(
     """
     <script>
     (function() {
-        const doc = window.parent.document;
-        function scrollToBottom() {
-            const main = doc.querySelector('section.main') || doc.querySelector('[data-testid="stMain"]') || doc.documentElement;
-            if (main) {
-                main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' });
+        const win = window.parent;
+        const doc = win.document;
+
+        function getScrollContainer() {
+            const candidates = [
+                doc.querySelector('[data-testid="stAppViewContainer"]'),
+                doc.querySelector('[data-testid="stMain"]'),
+                doc.querySelector('section.main'),
+                doc.documentElement
+            ];
+            for (const el of candidates) {
+                if (el && el.scrollHeight > el.clientHeight + 10) return el;
             }
-            window.parent.scrollTo({ top: doc.body.scrollHeight, behavior: 'smooth' });
+            return doc.documentElement;
         }
-        // Scroll immediately on new message render
-        scrollToBottom();
-        // Watch for streaming tokens and new chat bubbles
-        const target = doc.querySelector('[data-testid="stAppViewContainer"]') || doc.body;
-        if (target && !window.parent._chatAutoScrollObserver) {
-            window.parent._chatAutoScrollObserver = new MutationObserver(() => {
-                scrollToBottom();
+
+        function isNearBottom(el) {
+            return (el.scrollHeight - el.scrollTop - el.clientHeight) < 140;
+        }
+
+        function scrollToBottom(force = false) {
+            const el = getScrollContainer();
+            if (!el) return;
+            if (force || win._chatAutoStick !== false) {
+                el.scrollTo({ top: el.scrollHeight, behavior: force ? 'smooth' : 'auto' });
+            }
+            updateJumpBtn();
+        }
+
+        // Floating ChatGPT/Gemini-style Scroll-to-Bottom button
+        function ensureJumpBtn() {
+            let btn = doc.getElementById('gpt-scroll-down-btn');
+            if (!btn) {
+                btn = doc.createElement('button');
+                btn.id = 'gpt-scroll-down-btn';
+                btn.innerHTML = '?';
+                btn.title = 'Scroll to bottom';
+                Object.assign(btn.style, {
+                    position: 'fixed',
+                    bottom: '96px',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '50%',
+                    border: '1px solid rgba(255,255,255,0.22)',
+                    background: 'rgba(24, 24, 32, 0.92)',
+                    color: '#ffffff',
+                    fontSize: '18px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    zIndex: '999999',
+                    display: 'none',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 14px rgba(0,0,0,0.45)',
+                    backdropFilter: 'blur(8px)',
+                    transition: 'opacity 0.18s ease, transform 0.15s ease'
+                });
+                btn.onclick = () => {
+                    win._chatAutoStick = true;
+                    scrollToBottom(true);
+                };
+                doc.body.appendChild(btn);
+            }
+            return btn;
+        }
+
+        function updateJumpBtn() {
+            const el = getScrollContainer();
+            const btn = ensureJumpBtn();
+            if (!el) return;
+            btn.style.display = isNearBottom(el) ? 'none' : 'flex';
+        }
+
+        // Re-engage auto-stick on every new user rerun/submission
+        win._chatAutoStick = true;
+        requestAnimationFrame(() => scrollToBottom(true));
+        setTimeout(() => scrollToBottom(true), 120);
+
+        if (!win._gptScrollInitialized) {
+            win._gptScrollInitialized = true;
+
+            // Detect manual user scroll up vs returning to bottom
+            doc.addEventListener('scroll', (e) => {
+                const el = getScrollContainer();
+                if (!el) return;
+                win._chatAutoStick = isNearBottom(el);
+                updateJumpBtn();
+            }, true);
+
+            // Follow streaming output smoothly without fighting user scroll-up
+            const observer = new MutationObserver(() => {
+                const el = getScrollContainer();
+                if (el && win._chatAutoStick) {
+                    el.scrollTop = el.scrollHeight;
+                }
+                updateJumpBtn();
             });
-            window.parent._chatAutoScrollObserver.observe(target, { childList: true, subtree: true, characterData: true });
+            observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
         }
     })();
     </script>
