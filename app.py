@@ -482,14 +482,9 @@ with st.sidebar:
 
 # --- Top Navigation Header ---
 gh_url = "https://" + "github" + ".com/jitendrashalu/my-ai"
-nav_l, nav_new, nav_home, nav_exp, nav_gh = st.columns([4.8, 1.4, 1.1, 1.3, 1.2])
+nav_l, nav_home, nav_exp, nav_gh = st.columns([6.2, 1.1, 1.3, 1.2])
 with nav_l:
     st.markdown('<div class="nav-brand"><span class="nav-logo-ring">◈</span><span>MY AI</span></div>', unsafe_allow_html=True)
-with nav_new:
-    if st.button("＋ New Chat", key="nav_new_chat", use_container_width=True):
-        st.session_state.active_page = "home"
-        create_new_chat()
-        st.rerun()
 with nav_home:
     if st.button("🏠 Home", use_container_width=True):
         st.session_state.active_page = "home"
@@ -795,6 +790,7 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
 
