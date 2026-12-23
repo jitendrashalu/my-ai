@@ -743,3 +743,34 @@ if prompt:
         except Exception:
             pass
 
+
+
+# Auto-scroll on new user input and during streaming output
+import streamlit.components.v1 as _components
+_components.html(
+    """
+    <script>
+    (function() {
+        const doc = window.parent.document;
+        function scrollToBottom() {
+            const main = doc.querySelector('section.main') || doc.querySelector('[data-testid="stMain"]') || doc.documentElement;
+            if (main) {
+                main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' });
+            }
+            window.parent.scrollTo({ top: doc.body.scrollHeight, behavior: 'smooth' });
+        }
+        // Scroll immediately on new message render
+        scrollToBottom();
+        // Watch for streaming tokens and new chat bubbles
+        const target = doc.querySelector('[data-testid="stAppViewContainer"]') || doc.body;
+        if (target && !window.parent._chatAutoScrollObserver) {
+            window.parent._chatAutoScrollObserver = new MutationObserver(() => {
+                scrollToBottom();
+            });
+            window.parent._chatAutoScrollObserver.observe(target, { childList: true, subtree: true, characterData: true });
+        }
+    })();
+    </script>
+    """,
+    height=0,
+)
