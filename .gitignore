@@ -13,3 +13,5 @@ uploaded_images/
 uploaded_audio/
 
 scheduled_tasks.sqlite
+
+users.db

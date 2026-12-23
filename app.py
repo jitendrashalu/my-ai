@@ -20,6 +20,7 @@ DEFAULT_MODEL = "llama3.2"
 
 st.set_page_config(page_title="My AI", page_icon="🪐", layout="wide", initial_sidebar_state="expanded")
 
+
 # Live ChatGPT/Gemini-style Auto-Scroll (mounted before streaming begins)
 import streamlit.components.v1 as _components
 _components.html(
@@ -531,6 +532,7 @@ nav_l, nav_home, nav_exp, nav_gh = st.columns([6.2, 1.1, 1.3, 1.2])
 with nav_l:
     st.markdown('<div class="nav-brand"><span class="nav-planet">🪐</span><span>MY AI</span></div>', unsafe_allow_html=True)
 with nav_home:
+    pass
 with nav_exp:
     if st.button("🧭 Explore", use_container_width=True):
         st.session_state.active_page = "explore"
@@ -828,3 +830,6 @@ if prompt:
             )
         except Exception:
             pass
+
+from auth import render_sidebar_auth
+current_user = render_sidebar_auth()
