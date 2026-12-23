@@ -53,6 +53,39 @@ class AIHarness:
 
         plan = {"intent": "chat", "tools": [], "use_rag": has_docs}
 
+        # Autonomous Email Agent intent
+        if re.search(r"\b(send|schedule|write|draft)\b.{0,15}\b(email|mail)\b", clean_low) and "@" in prompt:
+            plan["intent"] = "email_agent"
+            try:
+                extract_res = ollama.chat(
+                    model=self.model_name,
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": (
+                                "Extract email details from the user request into valid JSON ONLY with keys: "
+                                '"to_email", "subject", "body", "send_time". '
+                                'If no time is specified, set "send_time" to "now". Write a polite, complete email body.'
+                            )
+                        },
+                        {"role": "user", "content": prompt}
+                    ],
+                    options={"temperature": 0.1}
+                )
+                raw_json = extract_res["message"]["content"]
+                m = re.search(r"\{.*\}", raw_json, re.DOTALL)
+                parsed = json.loads(m.group(0)) if m else {}
+            except Exception:
+                emails_found = re.findall(r"[\w\.-]+@[\w\.-]+\.\w+", prompt)
+                parsed = {
+                    "to_email": emails_found[0] if emails_found else "",
+                    "subject": "Message from My AI",
+                    "body": prompt,
+                    "send_time": "now"
+                }
+            plan["tools"].append(("schedule_or_send_email", parsed))
+            return plan
+
         # Guardrail & workspace actions
         if clean_low.startswith("delete "):
             plan["intent"] = "file_delete"
@@ -200,8 +233,9 @@ class AIHarness:
         )
 
         # Direct return for instant tool actions (file delete / image generation)
-        if plan["intent"] == "file_delete":
-            msg = trace.tool_outputs.get("delete_workspace_file", "Done.")
+        if plan["intent"] in {"file_delete", "email_agent"}:
+            key = "delete_workspace_file" if plan["intent"] == "file_delete" else "schedule_or_send_email"
+            msg = trace.tool_outputs.get(key, "Done.")
             def instant_gen():
                 yield {"message": {"content": msg}}
             return trace, instant_gen()
@@ -224,6 +258,7 @@ class AIHarness:
 
         stream = ollama.chat(model=active_model, messages=messages, stream=True)
         return trace, stream
+
 
 
 

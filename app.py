@@ -362,6 +362,8 @@ if "all_chats" not in st.session_state:
     st.session_state.all_chats = load_all_chats()
 if "current_chat_id" not in st.session_state:
     create_new_chat()
+if "active_page" not in st.session_state:
+    st.session_state.active_page = "home"
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
@@ -444,19 +446,57 @@ with st.sidebar:
 
 # --- Top Navigation Header ---
 gh_url = "https://" + "github" + ".com/jitendrashalu/my-ai"
-st.markdown(f"""
-<div class="top-nav">
-    <div class="nav-brand">
-        <span class="nav-logo-ring">◈</span>
-        <span>MY AI</span>
-    </div>
-    <div class="nav-links">
-        <a href="#">Home</a>
-        <a href="#">Explore</a>
-        <a href="{gh_url}" target="_blank">GitHub</a>
-    </div>
-</div>
-""", unsafe_allow_html=True)
+nav_l, nav_home, nav_exp, nav_gh = st.columns([6.2, 1.1, 1.3, 1.2])
+with nav_l:
+    st.markdown('<div class="nav-brand"><span class="nav-logo-ring">◈</span><span>MY AI</span></div>', unsafe_allow_html=True)
+with nav_home:
+    if st.button("🏠 Home", use_container_width=True):
+        st.session_state.active_page = "home"
+        st.rerun()
+with nav_exp:
+    if st.button("🧭 Explore", use_container_width=True):
+        st.session_state.active_page = "explore"
+        st.rerun()
+with nav_gh:
+    st.link_button("🌐 GitHub", gh_url, use_container_width=True)
+st.markdown("<hr style='border-color: rgba(148,163,184,0.12); margin-top: 0.4rem; margin-bottom: 1.2rem;'>", unsafe_allow_html=True)
+
+if st.session_state.active_page == "explore":
+    st.markdown("## 🧭 Explore Autonomous Agents")
+    st.caption("Configure and launch specialized AI agents that act on your behalf.")
+
+    ag1, ag2 = st.columns(2, gap="large")
+    with ag1:
+        st.markdown("### 📧 Autonomous Email Scheduler Agent")
+        st.write("Tell My AI in plain English: *'Send email to friend@gmail.com tomorrow at 9 AM wishing happy birthday'*—and it will draft and send it automatically at that exact time.")
+        with st.expander("🔐 Configure Sender Email (Gmail / SMTP)", expanded=not bool(os.getenv("SMTP_EMAIL"))):
+            smtp_email = st.text_input("Your Email Address", value=os.getenv("SMTP_EMAIL", ""), placeholder="you@gmail.com")
+            smtp_pass = st.text_input("App Password (16-char Gmail App Password)", type="password", placeholder="xxxx xxxx xxxx xxxx")
+            if st.button("💾 Save Email Credentials", use_container_width=True, type="primary"):
+                env_lines = [l for l in (open(".env", "rb").read().replace(b"\x00", b"").decode("utf-8", errors="ignore").splitlines() if os.path.exists(".env") else []) if not l.startswith(("SMTP_EMAIL=", "SMTP_APP_PASSWORD=")) and l.strip()]
+                env_lines.append(f"SMTP_EMAIL={smtp_email.strip()}")
+                if smtp_pass.strip():
+                    env_lines.append(f"SMTP_APP_PASSWORD={smtp_pass.strip().replace(' ', '')}")
+                with open(".env", "w", encoding="utf-8") as ef:
+                    ef.write("\n".join(env_lines) + "\n")
+                os.environ["SMTP_EMAIL"] = smtp_email.strip()
+                if smtp_pass.strip():
+                    os.environ["SMTP_APP_PASSWORD"] = smtp_pass.strip().replace(" ", "")
+                st.success("Saved! Email Agent is armed and ready.")
+
+        h_email = AIHarness(model_name=model_name)
+        st.markdown("#### ⏳ Scheduled Email Queue")
+        st.markdown(asyncio.run(h_email.execute_mcp_tool("list_scheduled_emails", {})))
+
+    with ag2:
+        st.markdown("### 🌱 Plant & Vision Pathology Agent")
+        st.write("Upload any crop, leaf, or fruit photo via the `+` button to get exact disease identification, pathogen cause, and treatment steps.")
+        st.divider()
+        st.markdown("### 🎨 4K Studio Visual Agent")
+        st.write("Generate watermark-free 3840px photorealistic artwork using Cloudflare FLUX.1-schnell via text or voice.")
+        st.divider()
+        st.markdown("### 🌐 Real-Time Research & HF Dataset Agent")
+        st.write("Stream Hugging Face datasets and search live web news automatically.")
 
 # --- Split Holographic Globe Hero Section ---
 if not st.session_state.messages:
@@ -670,3 +710,4 @@ if prompt:
             )
         except Exception:
             pass
+

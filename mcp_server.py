@@ -195,8 +195,88 @@ def github_sync_and_push(commit_message: str = "Update via My AI", branch: str =
     except subprocess.CalledProcessError as e:
         return f"Git Error: {e.stderr or e.stdout}"
 
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+
+_jobstores = {"default": SQLAlchemyJobStore(url="sqlite:///scheduled_tasks.sqlite")}
+_scheduler = BackgroundScheduler(jobstores=_jobstores)
+if not _scheduler.running:
+    _scheduler.start()
+
+def _execute_smtp_send(to_email: str, subject: str, body: str):
+    sender = os.getenv("SMTP_EMAIL", "").strip()
+    app_pass = os.getenv("SMTP_APP_PASSWORD", "").strip()
+    default_host = "smtp." + "gmail.com"
+    smtp_host = os.getenv("SMTP_HOST", default_host).strip()
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    if not sender or not app_pass:
+        return
+    msg = MIMEMultipart()
+    msg["From"] = sender
+    msg["To"] = to_email
+    msg["Subject"] = subject
+    msg.attach(MIMEText(body, "plain", "utf-8"))
+    with smtplib.SMTP(smtp_host, smtp_port, timeout=20) as server:
+        server.starttls()
+        server.login(sender, app_pass)
+        server.send_message(msg)
+
+@mcp.tool()
+def schedule_or_send_email(to_email: str, subject: str, body: str, send_time: str = "now") -> str:
+    """Send an email immediately or schedule it autonomously for a future date/time."""
+    sender = os.getenv("SMTP_EMAIL", "").strip()
+    app_pass = os.getenv("SMTP_APP_PASSWORD", "").strip()
+    if not sender or not app_pass:
+        return "⚠️ Email Agent not configured yet. Open **Explore -> Email Agent** and enter your Gmail address & App Password."
+
+    if send_time.lower().strip() in ("now", "immediately", ""):
+        try:
+            _execute_smtp_send(to_email, subject, body)
+            return f"✅ **Email Sent Immediately!**\n- **To:** `{to_email}`\n- **Subject:** {subject}"
+        except Exception as e:
+            return f"❌ Email send failed: {e}"
+
+    try:
+        import dateparser
+        from datetime import datetime
+        dt = dateparser.parse(send_time, settings={"PREFER_DATES_FROM": "future"})
+        if not dt:
+            return f"⚠️ Could not understand time '{send_time}'. Try 'in 5 minutes' or '2026-12-25 09:00'."
+        if dt <= datetime.now():
+            _execute_smtp_send(to_email, subject, body)
+            return f"✅ **Email Sent Immediately** (requested time was in the past):\n- **To:** `{to_email}`\n- **Subject:** {subject}"
+
+        job_id = f"email_{uuid.uuid4().hex[:6]}"
+        _scheduler.add_job(
+            _execute_smtp_send,
+            "date",
+            run_date=dt,
+            args=[to_email, subject, body],
+            id=job_id,
+            name=f"To: {to_email} | {subject}"
+        )
+        formatted_dt = dt.strftime("%b %d, %Y at %I:%M %p")
+        return f"⏰ **Autonomous Email Scheduled!**\n- **Recipient:** `{to_email}`\n- **Scheduled Time:** `{formatted_dt}`\n- **Subject:** {subject}\n- **Message:** {body}\n\n*(My AI will send this automatically at that exact time.)*"
+    except Exception as e:
+        return f"❌ Scheduling error: {e}"
+
+@mcp.tool()
+def list_scheduled_emails() -> str:
+    """List all pending scheduled email jobs."""
+    jobs = _scheduler.get_jobs()
+    if not jobs:
+        return "No pending scheduled emails."
+    lines = []
+    for j in jobs:
+        run_t = j.next_run_time.strftime("%b %d, %Y %I:%M %p") if j.next_run_time else "Pending"
+        lines.append(f"- `{j.id}` | **{j.name}** -> Runs at `{run_t}`")
+    return "\n".join(lines)
 if __name__ == "__main__":
     mcp.run()
+
 
 
 

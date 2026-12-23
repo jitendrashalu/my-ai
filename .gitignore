@@ -11,3 +11,5 @@ generated_images/
 uploaded_images/
 
 uploaded_audio/
+
+scheduled_tasks.sqlite
