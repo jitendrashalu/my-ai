@@ -462,44 +462,61 @@ with nav_gh:
 st.markdown("<hr style='border-color: rgba(148,163,184,0.12); margin-top: 0.4rem; margin-bottom: 1.2rem;'>", unsafe_allow_html=True)
 
 if st.session_state.active_page == "explore":
-    st.markdown("## 🧭 Explore Autonomous Agents")
-    st.caption("Configure and launch specialized AI agents that act on your behalf.")
+    st.markdown("## 📧 Autonomous Email Agent")
+    st.caption("Configure your sender account and schedule or send emails automatically at an exact date and time.")
 
-    ag1, ag2 = st.columns(2, gap="large")
-    with ag1:
-        st.markdown("### 📧 Autonomous Email Scheduler Agent")
-        st.write("Tell My AI in plain English: *'Send email to friend@gmail.com tomorrow at 9 AM wishing happy birthday'*—and it will draft and send it automatically at that exact time.")
-        with st.expander("🔐 Configure Sender Email (Gmail / SMTP)", expanded=not bool(os.getenv("SMTP_EMAIL"))):
-            smtp_email = st.text_input("Your Email Address", value=os.getenv("SMTP_EMAIL", ""), placeholder="you@gmail.com")
-            smtp_pass = st.text_input("App Password (16-char Gmail App Password)", type="password", placeholder="xxxx xxxx xxxx xxxx")
-            if st.button("💾 Save Email Credentials", use_container_width=True, type="primary"):
-                env_lines = [l for l in (open(".env", "rb").read().replace(b"\x00", b"").decode("utf-8", errors="ignore").splitlines() if os.path.exists(".env") else []) if not l.startswith(("SMTP_EMAIL=", "SMTP_APP_PASSWORD=")) and l.strip()]
-                env_lines.append(f"SMTP_EMAIL={smtp_email.strip()}")
-                if smtp_pass.strip():
-                    env_lines.append(f"SMTP_APP_PASSWORD={smtp_pass.strip().replace(' ', '')}")
-                with open(".env", "w", encoding="utf-8") as ef:
-                    ef.write("\n".join(env_lines) + "\n")
-                os.environ["SMTP_EMAIL"] = smtp_email.strip()
-                if smtp_pass.strip():
-                    os.environ["SMTP_APP_PASSWORD"] = smtp_pass.strip().replace(" ", "")
-                st.success("Saved! Email Agent is armed and ready.")
+    c_cfg, c_send = st.columns(2, gap="large")
+    with c_cfg:
+        st.markdown("#### 🔐 1. Sender Credentials")
+        smtp_email = st.text_input("Your Gmail Address", value=os.getenv("SMTP_EMAIL", ""), placeholder="you@gmail.com")
+        smtp_pass = st.text_input("16-Char App Password", type="password", placeholder="xxxx xxxx xxxx xxxx")
+        if st.button("💾 Save Credentials", use_container_width=True):
+            env_lines = [l for l in (open(".env", "rb").read().replace(b"\x00", b"").decode("utf-8", errors="ignore").splitlines() if os.path.exists(".env") else []) if not l.startswith(("SMTP_EMAIL=", "SMTP_APP_PASSWORD=")) and l.strip()]
+            env_lines.append(f"SMTP_EMAIL={smtp_email.strip()}")
+            if smtp_pass.strip():
+                env_lines.append(f"SMTP_APP_PASSWORD={smtp_pass.strip().replace(' ', '')}")
+            with open(".env", "w", encoding="utf-8") as ef:
+                ef.write("\n".join(env_lines) + "\n")
+            os.environ["SMTP_EMAIL"] = smtp_email.strip()
+            if smtp_pass.strip():
+                os.environ["SMTP_APP_PASSWORD"] = smtp_pass.strip().replace(" ", "")
+            st.success("Credentials saved!")
 
-        h_email = AIHarness(model_name=model_name)
+        st.divider()
         st.markdown("#### ⏳ Scheduled Email Queue")
+        h_email = AIHarness(model_name=model_name)
         st.markdown(asyncio.run(h_email.execute_mcp_tool("list_scheduled_emails", {})))
 
-    with ag2:
-        st.markdown("### 🌱 Plant & Vision Pathology Agent")
-        st.write("Upload any crop, leaf, or fruit photo via the `+` button to get exact disease identification, pathogen cause, and treatment steps.")
-        st.divider()
-        st.markdown("### 🎨 4K Studio Visual Agent")
-        st.write("Generate watermark-free 3840px photorealistic artwork using Cloudflare FLUX.1-schnell via text or voice.")
-        st.divider()
-        st.markdown("### 🌐 Real-Time Research & HF Dataset Agent")
-        st.write("Stream Hugging Face datasets and search live web news automatically.")
+    with c_send:
+        st.markdown("#### ✉️ 2. Schedule or Send Email")
+        to_addr = st.text_input("Recipient Email", placeholder="recipient@example.com")
+        mail_subj = st.text_input("Subject", placeholder="Meeting Reminder")
+        mail_body = st.text_area("Message", placeholder="Write your message here...", height=110)
 
-# --- Split Holographic Globe Hero Section ---
-if not st.session_state.messages:
+        send_mode = st.radio("Delivery Timing", ["Send Now", "Schedule Date & Time"], horizontal=True)
+        sched_str = "now"
+        if send_mode == "Schedule Date & Time":
+            t_col1, t_col2 = st.columns(2)
+            with t_col1:
+                pick_date = st.date_input("Date", value=date.today())
+            with t_col2:
+                pick_time = st.time_input("Time", value=datetime.now().time())
+            sched_str = f"{pick_date.isoformat()} {pick_time.strftime('%H:%M')}"
+
+        if st.button("🚀 Schedule / Send Email", use_container_width=True, type="primary"):
+            if not to_addr.strip() or not mail_body.strip():
+                st.warning("Please enter both recipient email and message.")
+            else:
+                h_send = AIHarness(model_name=model_name)
+                res = asyncio.run(h_send.execute_mcp_tool("schedule_or_send_email", {
+                    "to_email": to_addr.strip(),
+                    "subject": mail_subj.strip() or "Message from My AI",
+                    "body": mail_body.strip(),
+                    "send_time": sched_str
+                }))
+                st.markdown(res)
+
+elif not st.session_state.messages:
     left_globe, right_copy = st.columns([1.05, 1.15], gap="large")
 
     with left_globe:
@@ -710,4 +727,5 @@ if prompt:
             )
         except Exception:
             pass
+
 
