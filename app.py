@@ -844,30 +844,24 @@ _motion_components.html(
         const win = window.parent;
         const doc = win.document;
 
-        // Remove old hidden canvas if present
         const oldCanvas = doc.getElementById('motion-color-canvas');
         if (oldCanvas) oldCanvas.remove();
 
-        // Elevated glassmorphism & tactile card motion CSS
-        if (!doc.getElementById('motion-sense-ui-css')) {
-            const style = doc.createElement('style');
+        let style = doc.getElementById('motion-sense-ui-css');
+        if (!style) {
+            style = doc.createElement('style');
             style.id = 'motion-sense-ui-css';
-            style.textContent = `
-                .tech-node, [data-testid="stChatMessage"], [data-testid="stChatInput"] > div {
-                    backdrop-filter: blur(16px) !important;
-                    -webkit-backdrop-filter: blur(16px) !important;
-                    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease !important;
-                }
-                .tech-node:hover {
-                    transform: translateY(-4px) scale(1.02) !important;
-                    border-color: rgba(168, 85, 247, 0.75) !important;
-                    box-shadow: 0 12px 32px rgba(112, 66, 248, 0.4), 0 0 22px rgba(0, 210, 255, 0.28) !important;
-                }
-            `;
             doc.head.appendChild(style);
         }
+        style.textContent = `
+            [data-testid="stAppViewContainer"] {
+                background:
+                    radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.14) 0%, transparent 45%),
+                    radial-gradient(circle at 80% 75%, rgba(14, 165, 233, 0.12) 0%, transparent 50%),
+                    linear-gradient(180deg, #060814 0%, #090d1f 50%, #050711 100%) !important;
+            }
+        `;
 
-        // Foreground overlay canvas (pointerEvents: none lets all clicks pass through)
         const canvas = doc.createElement('canvas');
         canvas.id = 'motion-color-canvas';
         Object.assign(canvas.style, {
@@ -876,8 +870,7 @@ _motion_components.html(
             width: '100vw',
             height: '100vh',
             pointerEvents: 'none',
-            zIndex: '99999',
-            mixBlendMode: 'screen'
+            zIndex: '1'
         });
         doc.body.appendChild(canvas);
 
@@ -890,88 +883,78 @@ _motion_components.html(
             h = canvas.height = win.innerHeight;
         });
 
-        const orbs = [];
-        let hue = 260;
-        let pointer = { x: w * 0.5, y: h * 0.4, active: false };
-        let lastX = pointer.x, lastY = pointer.y;
+        // Subtle AI Neural Constellation Nodes
+        const nodeCount = Math.min(55, Math.floor((w * h) / 24000));
+        const nodes = Array.from({ length: nodeCount }, () => ({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            vx: (Math.random() - 0.5) * 0.35,
+            vy: (Math.random() - 0.5) * 0.35,
+            r: 1.4 + Math.random() * 1.4
+        }));
 
-        function spawnRibbon(x, y, vx, vy, isTouch) {
-            const speed = Math.min(Math.hypot(vx, vy), 50);
-            hue = (hue + 2.4 + speed * 0.2) % 360;
-            orbs.push({
-                x,
-                y,
-                vx: vx * 0.22 + (Math.random() - 0.5) * 1.6,
-                vy: vy * 0.22 + (Math.random() - 0.5) * 1.6,
-                radius: (isTouch ? 120 : 95) + speed * 1.8,
-                hue,
-                alpha: isTouch ? 0.52 : 0.38,
-                life: 1.0
-            });
-            if (orbs.length > 48) orbs.shift();
-        }
-
-        if (!win._motionListenersBound) {
-            win._motionListenersBound = true;
-            win._motionState = { orbs, pointer, spawnRibbon };
-
+        let pointer = { x: -9999, y: -9999 };
+        if (!win._aiNeuralBound) {
+            win._aiNeuralBound = true;
+            win._aiPointer = pointer;
             doc.addEventListener('pointermove', (e) => {
-                const st = win._motionState;
-                const vx = e.clientX - lastX;
-                const vy = e.clientY - lastY;
-                lastX = st.pointer.x = e.clientX;
-                lastY = st.pointer.y = e.clientY;
-                st.pointer.active = true;
-                st.spawnRibbon(e.clientX, e.clientY, vx, vy, e.pointerType === 'touch');
-            }, { passive: true, capture: true });
-
-            doc.addEventListener('pointerdown', (e) => {
-                const st = win._motionState;
-                lastX = st.pointer.x = e.clientX;
-                lastY = st.pointer.y = e.clientY;
-                st.pointer.active = true;
-                for (let i = 0; i < 6; i++) st.spawnRibbon(e.clientX, e.clientY, 0, 0, true);
+                win._aiPointer.x = e.clientX;
+                win._aiPointer.y = e.clientY;
             }, { passive: true, capture: true });
         } else {
-            win._motionState.orbs = orbs;
-            win._motionState.pointer = pointer;
-            win._motionState.spawnRibbon = spawnRibbon;
+            pointer = win._aiPointer;
         }
 
         function render() {
             if (!doc.body.contains(canvas)) return;
             ctx.clearRect(0, 0, w, h);
 
-            if (pointer.active) {
-                const aura = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 260);
-                aura.addColorStop(0, `hsla(${hue}, 95%, 65%, 0.32)`);
-                aura.addColorStop(0.5, `hsla(${(hue + 60) % 360}, 90%, 55%, 0.14)`);
-                aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                ctx.fillStyle = aura;
+            // Soft cursor neural glow
+            if (pointer.x > 0) {
+                const glow = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 200);
+                glow.addColorStop(0, 'rgba(99, 102, 241, 0.12)');
+                glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = glow;
                 ctx.fillRect(0, 0, w, h);
             }
 
-            for (let i = orbs.length - 1; i >= 0; i--) {
-                const o = orbs[i];
-                o.x += o.vx;
-                o.y += o.vy;
-                o.vx *= 0.95;
-                o.vy *= 0.95;
-                o.radius *= 1.015;
-                o.life -= 0.024;
+            for (let i = 0; i < nodes.length; i++) {
+                const a = nodes[i];
+                a.x += a.vx;
+                a.y += a.vy;
+                if (a.x < 0 || a.x > w) a.vx *= -1;
+                if (a.y < 0 || a.y > h) a.vy *= -1;
 
-                if (o.life <= 0) {
-                    orbs.splice(i, 1);
-                    continue;
+                // Connect nearby neural nodes
+                for (let j = i + 1; j < nodes.length; j++) {
+                    const b = nodes[j];
+                    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+                    if (dist < 145) {
+                        const alpha = (1 - dist / 145) * 0.22;
+                        ctx.strokeStyle = `rgba(129, 140, 248, ${alpha})`;
+                        ctx.lineWidth = 0.8;
+                        ctx.beginPath();
+                        ctx.moveTo(a.x, a.y);
+                        ctx.lineTo(b.x, b.y);
+                        ctx.stroke();
+                    }
                 }
 
-                const grad = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.radius);
-                grad.addColorStop(0, `hsla(${o.hue}, 98%, 68%, ${o.alpha * o.life})`);
-                grad.addColorStop(0.5, `hsla(${(o.hue + 50) % 360}, 92%, 54%, ${o.alpha * o.life * 0.5})`);
-                grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                ctx.fillStyle = grad;
+                // Connect nodes near mouse/touch pointer
+                const pDist = Math.hypot(a.x - pointer.x, a.y - pointer.y);
+                if (pDist < 175) {
+                    const pAlpha = (1 - pDist / 175) * 0.42;
+                    ctx.strokeStyle = `rgba(56, 189, 248, ${pAlpha})`;
+                    ctx.lineWidth = 1.0;
+                    ctx.beginPath();
+                    ctx.moveTo(a.x, a.y);
+                    ctx.lineTo(pointer.x, pointer.y);
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = 'rgba(165, 180, 252, 0.55)';
                 ctx.beginPath();
-                ctx.arc(o.x, o.y, o.radius, 0, Math.PI * 2);
+                ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
                 ctx.fill();
             }
 
