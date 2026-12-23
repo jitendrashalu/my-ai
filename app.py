@@ -516,8 +516,6 @@ elif not st.session_state.messages:
             <div class="space-title">
                 Providing <span class="space-gradient-word">the best</span> AI experience.
             </div>
-            <div class="space-sub">
-            </div>
         </div>
         """, unsafe_allow_html=True)
 
