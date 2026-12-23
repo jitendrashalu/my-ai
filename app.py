@@ -16,16 +16,17 @@ from harness import AIHarness
 
 INDEX_FILE = "knowledge_base.npz"
 HISTORY_FILE = "chat_history.json"
-DEFAULT_MODEL = "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF"
+DEFAULT_MODEL = "llama3.2"
 
-st.set_page_config(page_title="My AI", page_icon="✨", layout="centered", initial_sidebar_state="expanded")
+st.set_page_config(page_title="My AI", page_icon="✨", layout="wide", initial_sidebar_state="collapsed")
 
+# Deep Cosmic Indigo & Holographic Globe UI/UX CSS
 st.markdown("""
 <style>
     @import url('https://googleapis.com');
 
     html, body, [class*="css"] {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
     #MainMenu, footer, div[data-testid="stToolbar"], div[data-testid="stStatusWidget"], div[data-testid="stAppDeployButton"], button[kind="header"] {
@@ -36,18 +37,28 @@ st.markdown("""
         background: transparent !important;
     }
 
+    /* Deep Midnight-Indigo & Violet Cosmic Backdrop */
     .stApp {
-        background: radial-gradient(circle at 55% 18%, rgba(99, 102, 241, 0.09) 0%, rgba(168, 85, 247, 0.04) 38%, transparent 72%);
+        background:
+            radial-gradient(circle at 22% 48%, rgba(56, 189, 248, 0.14) 0%, transparent 42%),
+            radial-gradient(circle at 75% 25%, rgba(139, 92, 246, 0.22) 0%, transparent 48%),
+            linear-gradient(135deg, #09061c 0%, #140c38 48%, #1e1152 100%) !important;
+        color: #f8fafc !important;
     }
 
     .block-container {
-        max-width: 780px;
-        padding-top: 1.5rem;
-        padding-bottom: 6.5rem;
+        max-width: 1140px;
+        padding-top: 1.2rem;
+        padding-bottom: 7rem;
     }
 
+    /* Sidebar dark glass styling */
     section[data-testid="stSidebar"] {
-        border-right: 1px solid rgba(148, 163, 184, 0.14);
+        background: rgba(10, 7, 30, 0.94) !important;
+        border-right: 1px solid rgba(139, 92, 246, 0.22);
+    }
+    section[data-testid="stSidebar"] * {
+        color: #e2e8f0 !important;
     }
     section[data-testid="stSidebar"] div.stButton > button {
         text-align: left !important;
@@ -59,109 +70,219 @@ st.markdown("""
         background: transparent !important;
     }
     section[data-testid="stSidebar"] div.stButton > button:hover {
-        background: rgba(139, 92, 246, 0.12) !important;
-        border-color: rgba(139, 92, 246, 0.25) !important;
-        transform: none !important;
+        background: rgba(139, 92, 246, 0.18) !important;
+        border-color: rgba(139, 92, 246, 0.35) !important;
     }
     section[data-testid="stSidebar"] div.stButton > button[kind="primary"] {
-        background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(168, 85, 247, 0.22)) !important;
-        border: 1px solid rgba(139, 92, 246, 0.4) !important;
+        background: linear-gradient(135deg, #6366f1, #8b5cf6) !important;
         justify-content: center !important;
         font-weight: 600 !important;
+        color: #ffffff !important;
     }
 
-    @keyframes fadeSlideUp {
-        0% { opacity: 0; transform: translateY(16px) scale(0.98); filter: blur(4px); }
-        100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+    /* Top Navigation Bar (Brand Left + Links Right) */
+    .top-nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.6rem 0.4rem 1.4rem 0.4rem;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+        margin-bottom: 1.5rem;
     }
-
-    @keyframes gradientShift {
-        0% { background-position: 0% 50%; }
-        50% { background-position: 100% 50%; }
-        100% { background-position: 0% 50%; }
-    }
-
-    @keyframes pulseOrb {
-        0%, 100% { transform: scale(1); box-shadow: 0 0 24px rgba(99, 102, 241, 0.45); }
-        50% { transform: scale(1.06); box-shadow: 0 0 38px rgba(168, 85, 247, 0.65); }
-    }
-
-    .hero-wrap {
-        text-align: center;
-        margin-top: 11vh;
-        margin-bottom: 2.2rem;
-        animation: fadeSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    .hero-orb {
-        width: 54px;
-        height: 54px;
-        margin: 0 auto 1.1rem auto;
-        border-radius: 50%;
-        background: linear-gradient(135deg, #6366f1, #a855f7, #ec4899);
-        background-size: 200% 200%;
-        animation: gradientShift 6s ease infinite, pulseOrb 3.5s ease-in-out infinite;
-    }
-    .hero-title {
-        font-size: 2.35rem;
+    .nav-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 1.15rem;
         font-weight: 700;
-        letter-spacing: -0.03em;
-        background: linear-gradient(120deg, #ffffff 10%, #c4b5fd 50%, #f472b6 90%);
-        background-size: 200% auto;
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        animation: gradientShift 7s ease infinite;
-        margin-bottom: 0.35rem;
+        letter-spacing: 0.18em;
+        color: #ffffff;
     }
-    @media (prefers-color-scheme: light) {
-        .hero-title {
-            background: linear-gradient(120deg, #111827 10%, #4f46e5 55%, #db2777 95%);
-            background-size: 200% auto;
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
+    .nav-logo-ring {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 2px solid #a78bfa;
+        box-shadow: 0 0 14px rgba(139, 92, 246, 0.75), inset 0 0 8px rgba(56, 189, 248, 0.6);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.85rem;
     }
-    .hero-sub {
-        color: #9ca3af;
-        font-size: 1rem;
-        font-weight: 400;
+    .nav-links {
+        display: flex;
+        gap: 28px;
+        font-size: 0.92rem;
+        color: #cbd5e1;
+    }
+    .nav-links a {
+        color: #cbd5e1;
+        text-decoration: none;
+        transition: color 0.2s ease;
+    }
+    .nav-links a:hover {
+        color: #ffffff;
     }
 
+    /* Keyframes for Holographic Globe & Concentric Rings */
+    @keyframes spinSlow {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+    @keyframes spinReverse {
+        0% { transform: rotate(360deg); }
+        100% { transform: rotate(0deg); }
+    }
+    @keyframes floatGlobe {
+        0%, 100% { transform: translateY(0px) scale(1); }
+        50% { transform: translateY(-10px) scale(1.02); }
+    }
+    @keyframes fadeSlideUp {
+        0% { opacity: 0; transform: translateY(18px); }
+        100% { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Holographic Sphere Container */
+    .globe-stage {
+        position: relative;
+        width: 330px;
+        height: 330px;
+        margin: 1.5rem auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        animation: floatGlobe 5.5s ease-in-out infinite;
+    }
+    .ring-outer {
+        position: absolute;
+        width: 320px;
+        height: 320px;
+        border-radius: 50%;
+        border: 1.5px dashed rgba(167, 139, 250, 0.45);
+        box-shadow: 0 0 50px rgba(99, 102, 241, 0.25);
+        animation: spinSlow 28s linear infinite;
+    }
+    .ring-mid {
+        position: absolute;
+        width: 265px;
+        height: 265px;
+        border-radius: 50%;
+        border: 2px solid rgba(56, 189, 248, 0.42);
+        border-top-color: transparent;
+        border-bottom-color: rgba(192, 132, 252, 0.85);
+        animation: spinReverse 16s linear infinite;
+    }
+    .holo-core {
+        width: 215px;
+        height: 215px;
+        border-radius: 50%;
+        background:
+            radial-gradient(circle at 35% 30%, rgba(125, 211, 252, 0.65) 0%, rgba(99, 102, 241, 0.35) 45%, rgba(15, 10, 46, 0.92) 85%),
+            repeating-radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.22) 0px, rgba(56, 189, 248, 0.22) 1px, transparent 1px, transparent 14px);
+        box-shadow:
+            0 0 45px rgba(56, 189, 248, 0.45),
+            0 0 90px rgba(139, 92, 246, 0.45),
+            inset 0 0 32px rgba(125, 211, 252, 0.55);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        overflow: hidden;
+    }
+    .holo-grid {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background-image:
+            linear-gradient(rgba(125, 211, 252, 0.24) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(167, 139, 250, 0.24) 1px, transparent 1px);
+        background-size: 22px 22px;
+        transform: perspective(260px) rotateX(24deg);
+        animation: spinSlow 40s linear infinite;
+    }
+    .holo-badges {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        gap: 14px;
+        font-size: 1.35rem;
+        filter: drop-shadow(0 0 10px rgba(125, 211, 252, 0.95));
+    }
+
+    /* Right-column Editorial Hero Copy */
+    .editorial-box {
+        padding-top: 3.2rem;
+        animation: fadeSlideUp 0.65s ease-out forwards;
+    }
+    .editorial-title {
+        font-size: 2.35rem;
+        font-weight: 600;
+        color: #ffffff;
+        letter-spacing: -0.02em;
+        margin-bottom: 1rem;
+        line-height: 1.2;
+    }
+    .editorial-desc {
+        color: #cbd5e1;
+        font-size: 1.02rem;
+        line-height: 1.65;
+        margin-bottom: 1.8rem;
+        max-width: 460px;
+    }
+    .carousel-dots {
+        display: flex;
+        gap: 10px;
+        margin-top: 1.6rem;
+    }
+    .dot-active {
+        width: 8px; height: 8px; border-radius: 50%; background: #ffffff;
+        box-shadow: 0 0 8px #ffffff;
+    }
+    .dot-dim {
+        width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.28);
+    }
+
+    /* Glassmorphic Buttons */
     .main div.stButton > button, div[data-testid="stPopover"] > button, a[data-testid="stBaseLinkButton-secondary"] {
-        border-radius: 14px !important;
-        border: 1px solid rgba(148, 163, 184, 0.22) !important;
-        background: rgba(255, 255, 255, 0.04) !important;
+        border-radius: 12px !important;
+        border: 1px solid rgba(167, 139, 250, 0.35) !important;
+        background: rgba(30, 21, 74, 0.68) !important;
+        color: #f8fafc !important;
         backdrop-filter: blur(12px);
-        transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        transition: all 0.25s ease !important;
         font-weight: 500 !important;
     }
     .main div.stButton > button:hover, div[data-testid="stPopover"] > button:hover, a[data-testid="stBaseLinkButton-secondary"]:hover {
         transform: translateY(-2px);
-        border-color: rgba(139, 92, 246, 0.6) !important;
-        box-shadow: 0 8px 24px -6px rgba(99, 102, 241, 0.32) !important;
+        border-color: #38bdf8 !important;
+        box-shadow: 0 8px 25px rgba(56, 189, 248, 0.32) !important;
     }
 
+    /* Chat Messages in Dark Cosmic Glass */
     div[data-testid="stChatMessage"] {
-        animation: fadeSlideUp 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        background: transparent;
-        border: none;
-        padding: 0.9rem 0.2rem;
+        animation: fadeSlideUp 0.35s ease-out forwards;
+        background: rgba(18, 12, 52, 0.58) !important;
+        border: 1px solid rgba(139, 92, 246, 0.22) !important;
+        border-radius: 18px;
+        padding: 1rem 1.25rem;
+        margin-bottom: 0.85rem;
+        color: #f1f5f9 !important;
     }
     div[data-testid="stChatMessage"]:has(div[aria-label="user"]) {
-        background: linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(168, 85, 247, 0.14));
-        border: 1px solid rgba(139, 92, 246, 0.25);
-        border-radius: 20px 20px 6px 20px;
-        padding: 0.85rem 1.25rem;
+        background: linear-gradient(135deg, rgba(99, 102, 241, 0.32), rgba(139, 92, 246, 0.28)) !important;
+        border: 1px solid rgba(56, 189, 248, 0.38) !important;
         margin-left: auto;
-        max-width: 82%;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+        max-width: 80%;
     }
 
-    div[data-testid="stChatInput"] {
-        border-radius: 22px !important;
-        transition: box-shadow 0.3s ease !important;
+    /* Bottom Docked Input Bar */
+    div[data-testid="stBottom"] {
+        background: linear-gradient(to top, #09061c 65%, transparent) !important;
     }
-    div[data-testid="stChatInput"]:focus-within {
-        box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.45), 0 12px 30px rgba(99, 102, 241, 0.2) !important;
+    div[data-testid="stChatInput"] {
+        border-radius: 18px !important;
+        border: 1px solid rgba(139, 92, 246, 0.4) !important;
+        background: rgba(18, 13, 50, 0.9) !important;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -244,9 +365,9 @@ if "current_chat_id" not in st.session_state:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# --- ChatGPT & Gemini-Style Sidebar ---
+# --- ChatGPT & Gemini-Style History Sidebar ---
 with st.sidebar:
-    st.markdown("### ✨ My AI")
+    st.markdown("### ✨ MY AI")
     if st.button("＋  New Chat", use_container_width=True, type="primary"):
         create_new_chat()
         st.rerun()
@@ -296,7 +417,8 @@ with st.sidebar:
 
     st.divider()
     with st.expander("⚙️ Settings"):
-        model_name = st.text_input("Chat Model", value=DEFAULT_MODEL)
+        model_options = ["llama3.2", "llama3.1:8b", "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF"]
+        model_name = st.selectbox("Chat Model", options=model_options, index=0)
         vision_options = ["qwen2.5vl:3b", "llama3.2-vision", "moondream"]
         vision_model = st.selectbox("Vision Model", options=vision_options, index=0)
         top_k = st.slider("Memory depth", 2, 10, 5)
@@ -317,45 +439,84 @@ with st.sidebar:
         st.link_button("Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
         if st.button("Sync to GitHub", use_container_width=True):
             h_tmp = AIHarness(model_name=model_name)
-            asyncio.run(h_tmp.execute_mcp_tool("github_sync_and_push", {"commit_message": "Sync My AI"}))
+            asyncio.run(h_tmp.execute_mcp_tool("github_sync_and_push", {"commit_message": "Apply Holographic Cosmic UI"}))
             st.rerun()
 
-# --- Top Quick Bar ---
-if st.session_state.messages:
-    t_col1, t_col2 = st.columns([5, 1.3])
-    with t_col2:
+# --- Top Navigation Header ---
+gh_url = "https://" + "github" + ".com/jitendrashalu/my-ai"
+st.markdown(f"""
+<div class="top-nav">
+    <div class="nav-brand">
+        <span class="nav-logo-ring">◈</span>
+        <span>MY AI</span>
+    </div>
+    <div class="nav-links">
+        <a href="#">Home</a>
+        <a href="#">Explore</a>
+        <a href="{gh_url}" target="_blank">GitHub</a>
+    </div>
+</div>
+""", unsafe_allow_html=True)
+
+# --- Split Holographic Globe Hero Section ---
+if not st.session_state.messages:
+    left_globe, right_copy = st.columns([1.05, 1.15], gap="large")
+
+    with left_globe:
+        st.markdown("""
+        <div class="globe-stage">
+            <div class="ring-outer"></div>
+            <div class="ring-mid"></div>
+            <div class="holo-core">
+                <div class="holo-grid"></div>
+                <div class="holo-badges">🧠 🌐 🎨</div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with right_copy:
+        st.markdown("""
+        <div class="editorial-box">
+            <div class="editorial-title">Reinventing Intelligence</div>
+            <div class="editorial-desc">
+                My AI brings together Llama 3, real-time web retrieval, precision plant &amp; visual diagnostics, 4K studio image generation, and two-way voice conversation in one unified workspace.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        b1, b2, b3 = st.columns(3)
+        with b1:
+            with st.popover("📎 Upload File", use_container_width=True):
+                quick_files = st.file_uploader("Upload PDF, TXT, or MD", type=["pdf", "txt", "md"], accept_multiple_files=True, key="main_uploader")
+                if quick_files:
+                    for f in quick_files:
+                        with open(f.name, "wb") as out:
+                            out.write(f.getbuffer())
+                    st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
+                    st.rerun()
+        with b2:
+            with st.popover("🎨 Create 4K Art", use_container_width=True):
+                direct_img_prompt = st.text_input("Describe image", placeholder="e.g. Golden lion atop a rocky hill")
+                if st.button("✨ Generate", use_container_width=True, type="primary") and direct_img_prompt:
+                    st.session_state.direct_img_prompt = f"generate image of {direct_img_prompt.strip()}"
+                    st.rerun()
+        with b3:
+            st.link_button("🌐 GitHub", gh_url, use_container_width=True)
+
+        st.markdown("""
+        <div class="carousel-dots">
+            <span class="dot-active"></span>
+            <span class="dot-dim"></span>
+            <span class="dot-dim"></span>
+            <span class="dot-dim"></span>
+        </div>
+        """, unsafe_allow_html=True)
+else:
+    t_c1, t_c2 = st.columns([5.5, 1.2])
+    with t_c2:
         if st.button("＋ New Chat", key="top_new_chat", use_container_width=True):
             create_new_chat()
             st.rerun()
-
-# --- Welcome Screen ---
-if not st.session_state.messages:
-    st.markdown("""
-    <div class="hero-wrap">
-        <div class="hero-orb"></div>
-        <div class="hero-title">My AI</div>
-        <div class="hero-sub">What would you like to explore today?</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    c_up, c_img, c_gh = st.columns(3)
-    with c_img:
-        with st.popover("🎨 Create Image", use_container_width=True):
-            direct_img_prompt = st.text_input("Describe your image", placeholder="e.g. Jungle king lion atop a rocky hill at sunset")
-            if st.button("✨ Generate 4K Image", use_container_width=True, type="primary") and direct_img_prompt:
-                st.session_state.direct_img_prompt = f"generate image of {direct_img_prompt.strip()}"
-                st.rerun()
-    with c_up:
-        with st.popover("📎 Upload Document", use_container_width=True):
-            quick_files = st.file_uploader("Select PDF, TXT, or MD", type=["pdf", "txt", "md"], accept_multiple_files=True, key="main_uploader")
-            if quick_files:
-                for f in quick_files:
-                    with open(f.name, "wb") as out:
-                        out.write(f.getbuffer())
-                st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
-                st.rerun()
-    with c_gh:
-        st.link_button("🌐 Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
 
 # --- Conversation History ---
 for msg in st.session_state.messages:
@@ -367,12 +528,12 @@ for msg in st.session_state.messages:
         if msg.get("content"):
             st.markdown(msg["content"])
 
-# --- Unified Bottom Bar (File Attachment + Chat + Voice) ---
+# --- Unified Bottom Bar ---
 with st.bottom:
     bar_chat, bar_mic = st.columns([8.5, 1.5], vertical_alignment="bottom")
     with bar_chat:
         submission = st.chat_input(
-            "Message My AI...",
+            "Ask My AI anything, upload a plant photo, or generate 4K art...",
             accept_file="multiple",
             file_type=["pdf", "txt", "md", "csv", "py", "json", "png", "jpg", "jpeg", "webp", "wav", "mp3", "m4a", "ogg"]
         )
@@ -429,7 +590,8 @@ if submission:
         if saved_audio:
             st.toast(f"Transcribed audio: {', '.join(os.path.basename(a) for a in saved_audio)}")
 
-    if submission.text and submission.text.strip(): prompt = submission.text.strip()
+    if submission.text and submission.text.strip():
+        prompt = submission.text.strip()
     if not prompt:
         if attached_image_path:
             prompt = "Inspect this image closely. If it shows a plant, leaf, fruit, or crop, identify the EXACT plant species and exact disease/pest/deficiency name, list the visible symptoms, explain the cause, and provide clear treatment and prevention steps. Otherwise, provide a thorough, expert analysis."
@@ -508,7 +670,3 @@ if prompt:
             )
         except Exception:
             pass
-
-
-
-
