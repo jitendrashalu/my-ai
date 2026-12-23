@@ -517,7 +517,7 @@ elif not st.session_state.messages:
                 Providing <span class="space-gradient-word">the best</span> AI experience.
             </div>
             <div class="space-sub">
-                Powered by Llama 3, grounded real-time web retrieval with inline citations, plant pathology vision, 4K FLUX studio art, two-way voice, and autonomous email scheduling.
+                Powered by Llama 3, precision plant pathology vision, 4K FLUX studio art, two-way voice, and autonomous email scheduling.
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -549,12 +549,9 @@ elif not st.session_state.messages:
             <div class="tech-node"><div class="tech-node-icon">🦙</div><div class="tech-node-label">LLAMA 3</div><div class="tech-node-sub">Local GPU</div></div>
             <div class="tech-node"><div class="tech-node-icon">🎨</div><div class="tech-node-label">FLUX 4K</div><div class="tech-node-sub">3840px UHD</div></div>
             <div class="tech-node"><div class="tech-node-icon">🌱</div><div class="tech-node-label">VISION</div><div class="tech-node-sub">Qwen2.5-VL</div></div>
-            <div class="tech-node"><div class="tech-node-icon">🌐</div><div class="tech-node-label">LIVE WEB</div><div class="tech-node-sub">[1] Citations</div></div>
             <div class="tech-node"><div class="tech-node-icon">🛡️</div><div class="tech-node-label">GUARDRAILS</div><div class="tech-node-sub">Trust Shield</div></div>
-            <div class="tech-node"><div class="tech-node-icon">⚡</div><div class="tech-node-label">LRU CACHE</div><div class="tech-node-sub">&lt;5ms Hits</div></div>
             <div class="tech-node"><div class="tech-node-icon">🎙️</div><div class="tech-node-label">VOICE AI</div><div class="tech-node-sub">2-Way Audio</div></div>
             <div class="tech-node"><div class="tech-node-icon">📧</div><div class="tech-node-label">SCHEDULER</div><div class="tech-node-sub">Auto Email</div></div>
-            <div class="tech-node"><div class="tech-node-icon">🤗</div><div class="tech-node-label">HF DATA</div><div class="tech-node-sub">Stream RAG</div></div>
         </div>
         """, unsafe_allow_html=True)
 
@@ -738,3 +735,4 @@ if prompt:
             )
         except Exception:
             pass
+
