@@ -20,6 +20,57 @@ DEFAULT_MODEL = "llama3.2"
 
 st.set_page_config(page_title="My AI", page_icon="🪐", layout="wide", initial_sidebar_state="expanded")
 
+# Live ChatGPT/Gemini-style Auto-Scroll (mounted before streaming begins)
+import streamlit.components.v1 as _components
+_components.html(
+    """
+    <script>
+    (function() {
+        const win = window.parent;
+        const doc = win.document;
+
+        function scrollLatestIntoView(smooth = false) {
+            if (win._userScrolledUp) return;
+            const msgs = doc.querySelectorAll('[data-testid="stChatMessage"]');
+            const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
+            if (lastMsg) {
+                lastMsg.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'end' });
+            }
+            const bottomBar = doc.querySelector('[data-testid="stBottom"]');
+            if (bottomBar) {
+                bottomBar.scrollIntoView({ behavior: 'auto', block: 'end' });
+            }
+        }
+
+        // Reset lock whenever a new user rerun starts
+        win._userScrolledUp = false;
+        setTimeout(() => scrollLatestIntoView(true), 50);
+
+        if (!win._liveChatScrollerActive) {
+            win._liveChatScrollerActive = true;
+
+            // Pause auto-scroll only when user manually wheels/touches upward
+            win.addEventListener('wheel', (e) => {
+                if (e.deltaY < 0) win._userScrolledUp = true;
+            }, { passive: true, capture: true });
+
+            win.addEventListener('touchmove', () => {
+                win._userScrolledUp = true;
+            }, { passive: true, capture: true });
+
+            // Continuously track DOM updates while tokens stream in
+            const observer = new MutationObserver(() => {
+                scrollLatestIntoView(false);
+            });
+            observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
+        }
+    })();
+    </script>
+    """,
+    height=0,
+)
+
+
 # Deep Space Black-Hole & Orbital Tech CSS (Inspired by space-portfolio)
 st.markdown("""
 <style>
@@ -742,116 +793,3 @@ if prompt:
             )
         except Exception:
             pass
-
-# Auto-scroll on new user input and during streaming output (ChatGPT/Gemini style)
-import streamlit.components.v1 as _components
-_components.html(
-    """
-    <script>
-    (function() {
-        const win = window.parent;
-        const doc = win.document;
-
-        function getScrollContainer() {
-            const candidates = [
-                doc.querySelector('[data-testid="stAppViewContainer"]'),
-                doc.querySelector('[data-testid="stMain"]'),
-                doc.querySelector('section.main'),
-                doc.documentElement
-            ];
-            for (const el of candidates) {
-                if (el && el.scrollHeight > el.clientHeight + 10) return el;
-            }
-            return doc.documentElement;
-        }
-
-        function isNearBottom(el) {
-            return (el.scrollHeight - el.scrollTop - el.clientHeight) < 140;
-        }
-
-        function scrollToBottom(force = false) {
-            const el = getScrollContainer();
-            if (!el) return;
-            if (force || win._chatAutoStick !== false) {
-                el.scrollTo({ top: el.scrollHeight, behavior: force ? 'smooth' : 'auto' });
-            }
-            updateJumpBtn();
-        }
-
-        // Floating ChatGPT/Gemini-style Scroll-to-Bottom button
-        function ensureJumpBtn() {
-            let btn = doc.getElementById('gpt-scroll-down-btn');
-            if (!btn) {
-                btn = doc.createElement('button');
-                btn.id = 'gpt-scroll-down-btn';
-                btn.innerHTML = '?';
-                btn.title = 'Scroll to bottom';
-                Object.assign(btn.style, {
-                    position: 'fixed',
-                    bottom: '96px',
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '50%',
-                    border: '1px solid rgba(255,255,255,0.22)',
-                    background: 'rgba(24, 24, 32, 0.92)',
-                    color: '#ffffff',
-                    fontSize: '18px',
-                    fontWeight: 'bold',
-                    cursor: 'pointer',
-                    zIndex: '999999',
-                    display: 'none',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    boxShadow: '0 4px 14px rgba(0,0,0,0.45)',
-                    backdropFilter: 'blur(8px)',
-                    transition: 'opacity 0.18s ease, transform 0.15s ease'
-                });
-                btn.onclick = () => {
-                    win._chatAutoStick = true;
-                    scrollToBottom(true);
-                };
-                doc.body.appendChild(btn);
-            }
-            return btn;
-        }
-
-        function updateJumpBtn() {
-            const el = getScrollContainer();
-            const btn = ensureJumpBtn();
-            if (!el) return;
-            btn.style.display = isNearBottom(el) ? 'none' : 'flex';
-        }
-
-        // Re-engage auto-stick on every new user rerun/submission
-        win._chatAutoStick = true;
-        requestAnimationFrame(() => scrollToBottom(true));
-        setTimeout(() => scrollToBottom(true), 120);
-
-        if (!win._gptScrollInitialized) {
-            win._gptScrollInitialized = true;
-
-            // Detect manual user scroll up vs returning to bottom
-            doc.addEventListener('scroll', (e) => {
-                const el = getScrollContainer();
-                if (!el) return;
-                win._chatAutoStick = isNearBottom(el);
-                updateJumpBtn();
-            }, true);
-
-            // Follow streaming output smoothly without fighting user scroll-up
-            const observer = new MutationObserver(() => {
-                const el = getScrollContainer();
-                if (el && win._chatAutoStick) {
-                    el.scrollTop = el.scrollHeight;
-                }
-                updateJumpBtn();
-            });
-            observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
-        }
-    })();
-    </script>
-    """,
-    height=0,
-)
