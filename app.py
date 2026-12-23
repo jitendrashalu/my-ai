@@ -252,6 +252,11 @@ st.markdown("""
         border: 1px solid rgba(112, 66, 248, 0.5) !important;
         background: rgba(10, 6, 32, 0.94) !important;
     }
+
+/* Touch Feedback */
+button, [role=button], .tech-node, .stButton > button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform 0.12s ease, filter 0.15s ease !important; cursor: pointer; user-select: none; }
+button:active, [role=button]:active, .tech-node:active, .stButton > button:active { transform: scale(0.95) !important; filter: brightness(0.92); }
+@media (pointer: coarse) { button, .stButton > button { min-height: 44px !important; } }
 </style>
 """, unsafe_allow_html=True)
 
@@ -543,7 +548,6 @@ elif not st.session_state.messages:
     with right_orbit:
         st.markdown("""
         <div class="constellation-grid">
-            <div class="tech-node"><div class="tech-node-icon">🦙</div><div class="tech-node-label">LLAMA 3</div><div class="tech-node-sub">Local GPU</div></div>
             <div class="tech-node"><div class="tech-node-icon">🎨</div><div class="tech-node-label">FLUX 4K</div><div class="tech-node-sub">3840px UHD</div></div>
             <div class="tech-node"><div class="tech-node-icon">🌱</div><div class="tech-node-label">VISION</div><div class="tech-node-sub">Qwen2.5-VL</div></div>
             <div class="tech-node"><div class="tech-node-icon">🛡️</div><div class="tech-node-label">GUARDRAILS</div><div class="tech-node-sub">Trust Shield</div></div>
@@ -653,7 +657,9 @@ if prompt:
         st.markdown(prompt)
 
     harness = AIHarness(model_name=model_name, vision_model=vision_model, web_enabled=web_search_on, auto_route=auto_route_on, cache_enabled=cache_on)
-    rag_fn = (lambda q: retrieve_context(q, st.session_state.chunks, st.session_state.embeddings, top_k=top_k)) if st.session_state.chunks else None
+    _chunks = st.session_state.get("chunks")
+    _embs = st.session_state.get("embeddings")
+    rag_fn = (lambda q, c=_chunks, e=_embs: retrieve_context(q, c, e, top_k=top_k)) if (_chunks is not None and len(_chunks) > 0) else None
 
     with st.chat_message("assistant"):
         with st.status("Orchestrating...", expanded=False) as status_box:
