@@ -531,9 +531,6 @@ nav_l, nav_home, nav_exp, nav_gh = st.columns([6.2, 1.1, 1.3, 1.2])
 with nav_l:
     st.markdown('<div class="nav-brand"><span class="nav-planet">🪐</span><span>MY AI</span></div>', unsafe_allow_html=True)
 with nav_home:
-    if st.button("🏠 Home", use_container_width=True):
-        st.session_state.active_page = "home"
-        st.rerun()
 with nav_exp:
     if st.button("🧭 Explore", use_container_width=True):
         st.session_state.active_page = "explore"
