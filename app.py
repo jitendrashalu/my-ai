@@ -517,7 +517,6 @@ elif not st.session_state.messages:
                 Providing <span class="space-gradient-word">the best</span> AI experience.
             </div>
             <div class="space-sub">
-                Powered by Llama 3, precision plant pathology vision, 4K FLUX studio art, two-way voice, and autonomous email scheduling.
             </div>
         </div>
         """, unsafe_allow_html=True)
