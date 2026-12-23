@@ -297,7 +297,8 @@ with st.sidebar:
     st.divider()
     with st.expander("⚙️ Settings"):
         model_name = st.text_input("Chat Model", value=DEFAULT_MODEL)
-        vision_model = st.text_input("Vision Model", value="moondream")
+        vision_options = ["qwen2.5vl:3b", "llama3.2-vision", "moondream"]
+        vision_model = st.selectbox("Vision Model", options=vision_options, index=0)
         top_k = st.slider("Memory depth", 2, 10, 5)
         web_search_on = st.toggle("Real-Time Web Search", value=True)
         voice_reply_on = st.toggle("🎙️ Spoken Voice Replies", value=True)
@@ -431,7 +432,7 @@ if submission:
     if submission.text and submission.text.strip(): prompt = submission.text.strip()
     if not prompt:
         if attached_image_path:
-            prompt = "Describe and analyze this image in detail."
+            prompt = "Inspect this image closely. If it shows a plant, leaf, fruit, or crop, identify the EXACT plant species and exact disease/pest/deficiency name, list the visible symptoms, explain the cause, and provide clear treatment and prevention steps. Otherwise, provide a thorough, expert analysis."
         elif saved_audio:
             prompt = "Summarize and answer the key points from the attached audio."
         elif saved_docs:
@@ -507,6 +508,7 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
 

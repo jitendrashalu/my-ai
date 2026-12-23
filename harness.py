@@ -192,7 +192,12 @@ class AIHarness:
         system_prompt = (
             f"You are My AI, an intelligent AI assistant with real-time retrieval, tool execution, and reasoning. Today is {today_str}.\n"
             "Instructions:\n"
-            "- Deliver accurate, clear, well-structured answers modeled after ChatGPT and Gemini.\n"
+            "- Deliver accurate, clear, well-structured answers modeled after ChatGPT and Gemini.
+- When analyzing an image of a plant, crop, leaf, or fruit: ALWAYS provide a structured Plant Pathology Report with:
+  1) **Exact Plant & Disease Identification** (name the exact disease/condition and likely pathogen/cause, plus 1-2 differential possibilities if symptoms overlap),
+  2) **Visible Symptoms** (spots, lesions, discoloration, rot pattern),
+  3) **Immediate Treatment & Management** (pruning, organic/fungicide/bactericide options, watering/soil adjustments), and
+  4) **Prevention Tips**.\n"
             "- Use Markdown headings, bullet points, tables, and code blocks where helpful.\n"
             "- Silently synthesize relevant facts from Attached Files, Local Knowledge, and Tool/Web Results without mentioning internal harness stages, RAG, or MCP.\n\n"
             f"Internal Reasoning Plan:\n{trace.reasoning_steps}\n\n"
@@ -224,6 +229,7 @@ class AIHarness:
 
         stream = ollama.chat(model=active_model, messages=messages, stream=True)
         return trace, stream
+
 
 
 
