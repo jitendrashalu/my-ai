@@ -427,7 +427,26 @@ with st.sidebar:
         web_search_on = st.toggle("Real-Time Web Search", value=True)
         voice_reply_on = st.toggle("🎙️ Spoken Voice Replies", value=True)
         reasoning_on = st.toggle("🧠 Deep Reasoning", value=True)
-        show_trace = st.toggle("🔍 Show Harness Trace", value=False)
+        auto_route_on = st.toggle("🔀 Auto Model Routing", value=True)
+        show_trace = st.toggle("🔍 Show Harness Trace & Eval", value=True)
+        if st.button("🧪 Run Harness Eval Benchmark", use_container_width=True):
+            ev_h = AIHarness(model_name=model_name, vision_model=vision_model, auto_route=True)
+            tests = [
+                ("Write a Python binary search", False, "code"),
+                ("What is the weather today?", False, "realtime_search"),
+                ("make a tiger img", False, "image_generation"),
+                ("Send email to test@example.com tomorrow at 9 AM saying Hi", False, "email_agent"),
+                ("Inspect leaf disease", True, "vision")
+            ]
+            rows = []
+            for q_txt, is_img, exp in tests:
+                rm, rr = ev_h.route_model(q_txt, is_img)
+                pl = ev_h.plan_actions(q_txt, False, is_img, False)
+                actual = "vision" if is_img else ("code" if "Code" in rr else pl["intent"])
+                rows.append(f"{'✅' if actual == exp else '⚠️'} `{q_txt[:28]}...` -> **{actual}** (`{rm}`)")
+            st.session_state.eval_report = "\n\n".join(rows)
+        if st.session_state.get("eval_report"):
+            st.info(st.session_state.eval_report)
         st.divider()
         hf_ds = st.text_input("HF Dataset ID", placeholder="e.g. fka/awesome-chatgpt-prompts")
         hf_col = st.text_input("Text Column", value="prompt")
@@ -584,6 +603,14 @@ for msg in st.session_state.messages:
                 st.download_button("⬇️ Download 4K PNG", data=img_f.read(), file_name=os.path.basename(msg["image_path"]), mime="image/png", key=f"dl_{id(msg)}_{os.path.basename(msg['image_path'])}")
         if msg.get("content"):
             st.markdown(msg["content"])
+        if msg.get("citations"):
+            with st.expander(f"📚 Grounded Citations ({len(msg['citations'])} sources)", expanded=False):
+                for c in msg["citations"]:
+                    src = c["source"]
+                    if src.startswith("http"):
+                        st.markdown(f"**{c['id']}** [{src}]({src}) — _{c['snippet']}..._")
+                    else:
+                        st.markdown(f"**{c['id']}** `{src}` — _{c['snippet']}..._")
 
 # --- Unified Bottom Bar ---
 with st.bottom:
@@ -664,7 +691,7 @@ if prompt:
             st.image(attached_image_path, use_container_width=True)
         st.markdown(prompt)
 
-    harness = AIHarness(model_name=model_name, vision_model=vision_model, web_enabled=web_search_on)
+    harness = AIHarness(model_name=model_name, vision_model=vision_model, web_enabled=web_search_on, auto_route=auto_route_on)
     rag_fn = (lambda q: retrieve_context(q, st.session_state.chunks, st.session_state.embeddings, top_k=top_k)) if st.session_state.chunks else None
 
     with st.chat_message("assistant"):
@@ -680,8 +707,13 @@ if prompt:
             status_box.update(label=f"Done ({trace.intent})", state="complete", expanded=False)
 
         if show_trace:
-            with st.expander("🧠 AI Harness Trace", expanded=False):
-                st.markdown(f"**Intent:** `{trace.intent}` | **Tools:** `{', '.join(trace.tools_planned) or 'None'}`")
+            with st.expander("🧠 AI Harness Trace, Routing & Evaluation", expanded=False):
+                ev = trace.eval_metrics
+                st.markdown(
+                    f"**Intent:** `{trace.intent}` | **Routed Model:** `{trace.routed_model}` ({trace.routing_reason})\n\n"
+                    f"**Tools:** `{', '.join(trace.tools_planned) or 'None'}` | **Tool Accuracy:** `{ev.get('tool_success_rate')}` | "
+                    f"**Grounding:** `{ev.get('grounding_mode')}` (`{ev.get('grounding_sources')}` sources) | **Latency:** `{ev.get('orchestration_latency_ms')} ms`"
+                )
                 if trace.reasoning_steps:
                     st.markdown(f"**Reasoning Plan:**\n{trace.reasoning_steps}")
 
@@ -697,10 +729,20 @@ if prompt:
             placeholder.markdown(full_reply + " ●")
         placeholder.markdown(full_reply)
 
+    if trace.citations:
+        with st.expander(f"📚 Grounded Citations ({len(trace.citations)} sources)", expanded=False):
+            for c in trace.citations:
+                src = c["source"]
+                if src.startswith("http"):
+                    st.markdown(f"**{c['id']}** [{src}]({src}) — _{c['snippet']}..._")
+                else:
+                    st.markdown(f"**{c['id']}** `{src}` — _{c['snippet']}..._")
+
     st.session_state.messages.append({
         "role": "assistant",
         "content": full_reply,
-        "image_path": trace.generated_image
+        "image_path": trace.generated_image,
+        "citations": trace.citations
     })
 
     cid = st.session_state.current_chat_id
@@ -727,5 +769,6 @@ if prompt:
             )
         except Exception:
             pass
+
 
 
