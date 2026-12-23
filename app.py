@@ -844,14 +844,15 @@ _motion_components.html(
         const win = window.parent;
         const doc = win.document;
 
-        // 1. Inject elevated glassmorphism & tactile card motion CSS
+        // Remove old hidden canvas if present
+        const oldCanvas = doc.getElementById('motion-color-canvas');
+        if (oldCanvas) oldCanvas.remove();
+
+        // Elevated glassmorphism & tactile card motion CSS
         if (!doc.getElementById('motion-sense-ui-css')) {
             const style = doc.createElement('style');
             style.id = 'motion-sense-ui-css';
             style.textContent = `
-                [data-testid="stAppViewContainer"] {
-                    background: radial-gradient(circle at 50% 0%, rgba(112, 66, 248, 0.14), rgba(6, 5, 18, 0.96) 70%) !important;
-                }
                 .tech-node, [data-testid="stChatMessage"], [data-testid="stChatInput"] > div {
                     backdrop-filter: blur(16px) !important;
                     -webkit-backdrop-filter: blur(16px) !important;
@@ -859,138 +860,124 @@ _motion_components.html(
                 }
                 .tech-node:hover {
                     transform: translateY(-4px) scale(1.02) !important;
-                    border-color: rgba(168, 85, 247, 0.65) !important;
-                    box-shadow: 0 12px 32px rgba(112, 66, 248, 0.32), 0 0 18px rgba(0, 210, 255, 0.2) !important;
-                }
-                [data-testid="stChatInput"] > div:focus-within {
-                    border-color: rgba(0, 210, 255, 0.6) !important;
-                    box-shadow: 0 0 28px rgba(112, 66, 248, 0.35) !important;
+                    border-color: rgba(168, 85, 247, 0.75) !important;
+                    box-shadow: 0 12px 32px rgba(112, 66, 248, 0.4), 0 0 22px rgba(0, 210, 255, 0.28) !important;
                 }
             `;
             doc.head.appendChild(style);
         }
 
-        // 2. Create full-screen interactive Mouse & Touch Color-Flow Canvas
-        if (!doc.getElementById('motion-color-canvas')) {
-            const canvas = doc.createElement('canvas');
-            canvas.id = 'motion-color-canvas';
-            Object.assign(canvas.style, {
-                position: 'fixed',
-                top: '0',
-                left: '0',
-                width: '100vw',
-                height: '100vh',
-                pointerEvents: 'none',
-                zIndex: '0',
-                opacity: '0.85',
-                mixBlendMode: 'screen'
+        // Foreground overlay canvas (pointerEvents: none lets all clicks pass through)
+        const canvas = doc.createElement('canvas');
+        canvas.id = 'motion-color-canvas';
+        Object.assign(canvas.style, {
+            position: 'fixed',
+            inset: '0',
+            width: '100vw',
+            height: '100vh',
+            pointerEvents: 'none',
+            zIndex: '99999',
+            mixBlendMode: 'screen'
+        });
+        doc.body.appendChild(canvas);
+
+        const ctx = canvas.getContext('2d');
+        let w = canvas.width = win.innerWidth;
+        let h = canvas.height = win.innerHeight;
+
+        win.addEventListener('resize', () => {
+            w = canvas.width = win.innerWidth;
+            h = canvas.height = win.innerHeight;
+        });
+
+        const orbs = [];
+        let hue = 260;
+        let pointer = { x: w * 0.5, y: h * 0.4, active: false };
+        let lastX = pointer.x, lastY = pointer.y;
+
+        function spawnRibbon(x, y, vx, vy, isTouch) {
+            const speed = Math.min(Math.hypot(vx, vy), 50);
+            hue = (hue + 2.4 + speed * 0.2) % 360;
+            orbs.push({
+                x,
+                y,
+                vx: vx * 0.22 + (Math.random() - 0.5) * 1.6,
+                vy: vy * 0.22 + (Math.random() - 0.5) * 1.6,
+                radius: (isTouch ? 120 : 95) + speed * 1.8,
+                hue,
+                alpha: isTouch ? 0.52 : 0.38,
+                life: 1.0
             });
-            doc.body.prepend(canvas);
+            if (orbs.length > 48) orbs.shift();
+        }
 
-            const ctx = canvas.getContext('2d');
-            let w = canvas.width = win.innerWidth;
-            let h = canvas.height = win.innerHeight;
+        if (!win._motionListenersBound) {
+            win._motionListenersBound = true;
+            win._motionState = { orbs, pointer, spawnRibbon };
 
-            win.addEventListener('resize', () => {
-                w = canvas.width = win.innerWidth;
-                h = canvas.height = win.innerHeight;
-            });
-
-            const orbs = [];
-            let hue = 255;
-            let pointer = { x: w * 0.5, y: h * 0.35, active: false };
-
-            function spawnRibbon(x, y, vx, vy, isTouch) {
-                const speed = Math.min(Math.hypot(vx, vy), 45);
-                hue = (hue + 1.8 + speed * 0.15) % 360;
-                orbs.push({
-                    x,
-                    y,
-                    vx: vx * 0.18 + (Math.random() - 0.5) * 1.4,
-                    vy: vy * 0.18 + (Math.random() - 0.5) * 1.4,
-                    radius: (isTouch ? 95 : 75) + speed * 1.6,
-                    hue,
-                    alpha: isTouch ? 0.34 : 0.24,
-                    life: 1.0
-                });
-                if (orbs.length > 42) orbs.shift();
-            }
-
-            let lastX = pointer.x, lastY = pointer.y;
-
-            win.addEventListener('mousemove', (e) => {
+            doc.addEventListener('pointermove', (e) => {
+                const st = win._motionState;
                 const vx = e.clientX - lastX;
                 const vy = e.clientY - lastY;
-                lastX = pointer.x = e.clientX;
-                lastY = pointer.y = e.clientY;
-                pointer.active = true;
-                spawnRibbon(e.clientX, e.clientY, vx, vy, false);
-            }, { passive: true });
+                lastX = st.pointer.x = e.clientX;
+                lastY = st.pointer.y = e.clientY;
+                st.pointer.active = true;
+                st.spawnRibbon(e.clientX, e.clientY, vx, vy, e.pointerType === 'touch');
+            }, { passive: true, capture: true });
 
-            win.addEventListener('touchstart', (e) => {
-                if (e.touches.length > 0) {
-                    const t = e.touches[0];
-                    lastX = pointer.x = t.clientX;
-                    lastY = pointer.y = t.clientY;
-                    pointer.active = true;
-                    for (let i = 0; i < 4; i++) spawnRibbon(t.clientX, t.clientY, 0, 0, true);
-                }
-            }, { passive: true });
-
-            win.addEventListener('touchmove', (e) => {
-                if (e.touches.length > 0) {
-                    const t = e.touches[0];
-                    const vx = t.clientX - lastX;
-                    const vy = t.clientY - lastY;
-                    lastX = pointer.x = t.clientX;
-                    lastY = pointer.y = t.clientY;
-                    pointer.active = true;
-                    spawnRibbon(t.clientX, t.clientY, vx, vy, true);
-                }
-            }, { passive: true });
-
-            function render() {
-                ctx.clearRect(0, 0, w, h);
-
-                // Ambient live cursor/finger aura spotlight
-                if (pointer.active) {
-                    const aura = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 230);
-                    aura.addColorStop(0, `hsla(${hue}, 92%, 62%, 0.22)`);
-                    aura.addColorStop(0.5, `hsla(${(hue + 55) % 360}, 88%, 52%, 0.08)`);
-                    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                    ctx.fillStyle = aura;
-                    ctx.fillRect(0, 0, w, h);
-                }
-
-                // Flowing velocity color ribbons
-                for (let i = orbs.length - 1; i >= 0; i--) {
-                    const o = orbs[i];
-                    o.x += o.vx;
-                    o.y += o.vy;
-                    o.vx *= 0.96;
-                    o.vy *= 0.96;
-                    o.radius *= 1.012;
-                    o.life -= 0.022;
-
-                    if (o.life <= 0) {
-                        orbs.splice(i, 1);
-                        continue;
-                    }
-
-                    const grad = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.radius);
-                    grad.addColorStop(0, `hsla(${o.hue}, 95%, 64%, ${o.alpha * o.life})`);
-                    grad.addColorStop(0.55, `hsla(${(o.hue + 45) % 360}, 90%, 50%, ${o.alpha * o.life * 0.45})`);
-                    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                    ctx.fillStyle = grad;
-                    ctx.beginPath();
-                    ctx.arc(o.x, o.y, o.radius, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-
-                win.requestAnimationFrame(render);
-            }
-            render();
+            doc.addEventListener('pointerdown', (e) => {
+                const st = win._motionState;
+                lastX = st.pointer.x = e.clientX;
+                lastY = st.pointer.y = e.clientY;
+                st.pointer.active = true;
+                for (let i = 0; i < 6; i++) st.spawnRibbon(e.clientX, e.clientY, 0, 0, true);
+            }, { passive: true, capture: true });
+        } else {
+            win._motionState.orbs = orbs;
+            win._motionState.pointer = pointer;
+            win._motionState.spawnRibbon = spawnRibbon;
         }
+
+        function render() {
+            if (!doc.body.contains(canvas)) return;
+            ctx.clearRect(0, 0, w, h);
+
+            if (pointer.active) {
+                const aura = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 260);
+                aura.addColorStop(0, `hsla(${hue}, 95%, 65%, 0.32)`);
+                aura.addColorStop(0.5, `hsla(${(hue + 60) % 360}, 90%, 55%, 0.14)`);
+                aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = aura;
+                ctx.fillRect(0, 0, w, h);
+            }
+
+            for (let i = orbs.length - 1; i >= 0; i--) {
+                const o = orbs[i];
+                o.x += o.vx;
+                o.y += o.vy;
+                o.vx *= 0.95;
+                o.vy *= 0.95;
+                o.radius *= 1.015;
+                o.life -= 0.024;
+
+                if (o.life <= 0) {
+                    orbs.splice(i, 1);
+                    continue;
+                }
+
+                const grad = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.radius);
+                grad.addColorStop(0, `hsla(${o.hue}, 98%, 68%, ${o.alpha * o.life})`);
+                grad.addColorStop(0.5, `hsla(${(o.hue + 50) % 360}, 92%, 54%, ${o.alpha * o.life * 0.5})`);
+                grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(o.x, o.y, o.radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            win.requestAnimationFrame(render);
+        }
+        render();
     })();
     </script>
     """,
