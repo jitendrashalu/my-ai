@@ -567,14 +567,15 @@ if st.session_state.active_page == "home":
             if msg.get("content"):
                 st.markdown(msg["content"])
             if msg.get("citations"):
-                with st.expander(f"📚 Grounded Citations ({len(msg['citations'])} sources)", expanded=False):
-                    for c in msg["citations"]:
-                        src = c["source"]
-                        if src.startswith("http"):
-                            st.markdown(f"**{c['id']}** [{src}]({src}) — _{c['snippet']}..._")
-                        else:
-                            st.markdown(f"**{c['id']}** `{src}` — _{c['snippet']}..._")
-
+                if False:  # Hidden RAG Sources UI
+                    with st.expander(f"📚 Grounded Citations ({len(msg['citations'])} sources)", expanded=False):
+                        for c in msg["citations"]:
+                            src = c["source"]
+                            if src.startswith("http"):
+                                st.markdown(f"**{c['id']}** [{src}]({src}) — _{c['snippet']}..._")
+                            else:
+                                st.markdown(f"**{c['id']}** `{src}` — _{c['snippet']}..._")
+    
 # --- Unified Bottom Bar ---
 with st.bottom:
     bar_chat, bar_mic = st.columns([8.5, 1.5], vertical_alignment="bottom")
@@ -674,17 +675,18 @@ if prompt:
             status_box.update(label=f"Done ({trace.intent} • {trace.cache_status})", state="complete", expanded=False)
 
         if show_trace:
-            with st.expander("🧠 AI Harness Trace, Routing & Evaluation", expanded=False):
-                ev = trace.eval_metrics
-                st.markdown(
-                    f"**Intent:** `{trace.intent}` | **Cache:** `{trace.cache_status}` | **Routed Model:** `{trace.routed_model}` ({trace.routing_reason})\n\n"
-                    f"**Tools:** `{', '.join(trace.tools_planned) or 'None'}` | **Tool Accuracy:** `{ev.get('tool_success_rate')}` | "
-                    f"**Grounding:** `{ev.get('grounding_mode')}` (`{ev.get('grounding_sources')}` sources) | **Latency:** `{ev.get('orchestration_latency_ms')} ms`\n\n"
-                    f"🛡️ **Trust Status:** `{trace.trust_report.get('status', 'VERIFIED_PASS')}` ({trace.trust_report.get('reason', 'Clean')}) | **Output Contract:** `{trace.trust_report.get('contract_status', 'Active')}`"
-                )
-                if trace.reasoning_steps:
-                    st.markdown(f"**Reasoning Plan:**\n{trace.reasoning_steps}")
-
+            if False:  # Hidden Harness Trace UI
+                with st.expander("🧠 AI Harness Trace, Routing & Evaluation", expanded=False):
+                    ev = trace.eval_metrics
+                    st.markdown(
+                        f"**Intent:** `{trace.intent}` | **Cache:** `{trace.cache_status}` | **Routed Model:** `{trace.routed_model}` ({trace.routing_reason})\n\n"
+                        f"**Tools:** `{', '.join(trace.tools_planned) or 'None'}` | **Tool Accuracy:** `{ev.get('tool_success_rate')}` | "
+                        f"**Grounding:** `{ev.get('grounding_mode')}` (`{ev.get('grounding_sources')}` sources) | **Latency:** `{ev.get('orchestration_latency_ms')} ms`\n\n"
+                        f"🛡️ **Trust Status:** `{trace.trust_report.get('status', 'VERIFIED_PASS')}` ({trace.trust_report.get('reason', 'Clean')}) | **Output Contract:** `{trace.trust_report.get('contract_status', 'Active')}`"
+                    )
+                    if trace.reasoning_steps:
+                        st.markdown(f"**Reasoning Plan:**\n{trace.reasoning_steps}")
+    
         if trace.generated_image and os.path.exists(trace.generated_image):
             st.image(trace.generated_image, use_container_width=True)
             with open(trace.generated_image, "rb") as img_f:
@@ -699,14 +701,15 @@ if prompt:
         placeholder.markdown(full_reply)
 
     if trace.citations:
-        with st.expander(f"📚 Grounded Citations ({len(trace.citations)} sources)", expanded=False):
-            for c in trace.citations:
-                src = c["source"]
-                if src.startswith("http"):
-                    st.markdown(f"**{c['id']}** [{src}]({src}) — _{c['snippet']}..._")
-                else:
-                    st.markdown(f"**{c['id']}** `{src}` — _{c['snippet']}..._")
-
+        if False:  # Hidden RAG Sources UI
+            with st.expander(f"📚 Grounded Citations ({len(trace.citations)} sources)", expanded=False):
+                for c in trace.citations:
+                    src = c["source"]
+                    if src.startswith("http"):
+                        st.markdown(f"**{c['id']}** [{src}]({src}) — _{c['snippet']}..._")
+                    else:
+                        st.markdown(f"**{c['id']}** `{src}` — _{c['snippet']}..._")
+    
     st.session_state.messages.append({
         "role": "assistant",
         "content": full_reply,
@@ -728,7 +731,8 @@ if prompt:
         try:
             from gtts import gTTS
             clean_speech = re.sub(r"[#*`_\[\]\(\)]", "", full_reply)[:600]
-            tts = gTTS(text=clean_speech, lang="en")
+            if any(w in str(locals().get("prompt", "")).lower() for w in ["speak", "voice", "read aloud", "say it", "audio"]):  # Speak only when user asks
+                tts = gTTS(text=clean_speech, lang="en")
             mp3_fp = io.BytesIO()
             tts.write_to_fp(mp3_fp)
             b64_audio = base64.b64encode(mp3_fp.getvalue()).decode()
