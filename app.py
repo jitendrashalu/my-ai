@@ -143,10 +143,7 @@ st.markdown("""
     }
 
     /* Sidebar Obsidian Space Theme */
-    section[data-testid="stSidebar"] {
-        background: rgba(5, 2, 24, 0.96) !important;
-        border-right: 1px solid rgba(112, 66, 248, 0.28);
-    }
+    section
     section[data-testid="stSidebar"] * {
         color: #e2e8f0 !important;
     }
@@ -310,14 +307,8 @@ button:active, [role=button]:active, .tech-node:active, .stButton > button:activ
 @media (pointer: coarse) { button, .stButton > button { min-height: 44px !important; } }
 
 /* Restore Sidebar Chat History & Align Top Home Button */
-[data-testid="stSidebar"] {
-    display: flex !important;
-    visibility: visible !important;
-}
-[data-testid="collapsedControl"] {
-    display: flex !important;
-    visibility: visible !important;
-}
+
+
 [data-testid="stMainBlockContainer"] {
     padding-top: 2.2rem !important;
 }
@@ -330,6 +321,30 @@ button[kind="secondary"], .stButton > button {
     justify-content: center !important;
     vertical-align: middle !important;
     margin-top: 0 !important;
+}
+
+/* Align Top Navbar (Home, Explore, GitHub) & Restore Sidebar */
+[data-testid="stSidebar"] {
+    display: flex !important;
+    visibility: visible !important;
+    transform: none !important;
+    min-width: 260px !important;
+}
+[data-testid="collapsedControl"] {
+    display: flex !important;
+    visibility: visible !important;
+}
+div[data-testid="stHorizontalBlock"] [data-testid="column"]:has(button) .stButton > button {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 16px !important;
+    border-radius: 999px !important;
+    margin-top: 2px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 1 !important;
+    font-size: 13px !important;
 }
 </style>
 """, unsafe_allow_html=True)
