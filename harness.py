@@ -35,14 +35,17 @@ class _CloudSafeOllama:
         payload = {"contents": contents or [{"role": "user", "parts": [{"text": "Hello"}]}]}
         if sys_parts:
             payload["systemInstruction"] = {"parts": [{"text": chr(10).join(sys_parts)}]}
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gkey}"
-        req = _ureq.Request(url, data=_json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
-        try:
-            with _ureq.urlopen(req, timeout=30) as resp:
-                data = _json.loads(resp.read().decode("utf-8"))
-            return data["candidates"][0]["content"]["parts"][0]["text"]
-        except Exception as ge:
-            return f"Gemini Cloud Fallback Error: {ge}"
+        last_err = ""
+        for _mdl in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"):
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{_mdl}:generateContent?key={gkey}"
+            req = _ureq.Request(url, data=_json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with _ureq.urlopen(req, timeout=30) as resp:
+                    data = _json.loads(resp.read().decode("utf-8"))
+                return data["candidates"][0]["content"]["parts"][0]["text"]
+            except Exception as ge:
+                last_err = str(ge)
+        return f"Gemini Cloud Fallback Error: {last_err}"
 
     def embeddings(self, model="", prompt="", **kwargs):
         try:
