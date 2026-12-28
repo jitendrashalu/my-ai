@@ -1,5 +1,14 @@
 import uuid, os, re, json, sqlite3, secrets, urllib.parse, urllib.request, urllib.error
 import streamlit as st
+
+def _get_secret(key: str, default: str = "") -> str:
+    try:
+        if key in st.secrets:
+            return str(st.secrets[key]).strip().strip('"').strip("'")
+    except Exception:
+        pass
+    return os.getenv(key, default).strip().strip('"').strip("'")
+
 import streamlit as _st
 try:
     for _k, _v in _st.secrets.items():
@@ -56,7 +65,7 @@ def _save_session(user: dict):
 
 def _google_auth_url() -> str:
     _load_env_file()
-    cid = _clean_cid(os.getenv("GOOGLE_CLIENT_ID", "")).strip()
+    cid = _get_secret("GOOGLE_CLIENT_ID").strip()
     if not cid or "PASTE_" in cid:
         return ""
     params = {
@@ -75,8 +84,8 @@ def _handle_google_callback():
     if not code_param or st.session_state.get("current_user"):
         return
     _load_env_file()
-    cid = _clean_cid(os.getenv("GOOGLE_CLIENT_ID", "")).strip()
-    csec = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+    cid = _get_secret("GOOGLE_CLIENT_ID").strip()
+    csec = _get_secret("GOOGLE_CLIENT_SECRET").strip()
     if not cid or not csec:
         st.error("Missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET in .env!")
         return
