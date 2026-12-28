@@ -30,7 +30,7 @@ INDEX_FILE = "knowledge_base.npz"
 HISTORY_FILE = "chat_history.json"
 DEFAULT_MODEL = "llama3.2"
 
-st.set_page_config(page_title="My AI", page_icon="🪐", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="My AI", page_icon="🪐", layout="wide", initial_sidebar_state="collapsed")
 
 
 # Live ChatGPT/Gemini-style Auto-Scroll (mounted before streaming begins)

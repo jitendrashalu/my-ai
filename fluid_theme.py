@@ -88,7 +88,7 @@ def apply_fluid_theme():
         backdrop-filter: blur(18px) !important;
         border-right: 1px solid rgba(56, 189, 248, 0.26) !important;
         box-shadow: 6px 0 28px rgba(0, 0, 0, 0.55) !important;
-        min-width: 295px !important;
+        min-width: 0px !important;
         max-width: 315px !important;
     }}
     section[data-testid="stSidebar"] div[data-testid="stButton"] button[kind="primary"] {{
@@ -135,4 +135,6 @@ def apply_fluid_theme():
         }}
     }}
 
+    @media (min-width: 769px) {{ section[data-testid="stSidebar"] {{ min-width: 295px !important; max-width: 315px !important; }} }}
+    @media (max-width: 768px) {{ section[data-testid="stSidebar"] {{ width: 82vw !important; max-width: 300px !important; }} }}
     </style>""", unsafe_allow_html=True)
