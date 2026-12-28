@@ -22,44 +22,54 @@ class _CloudSafeOllama:
             pass
         return os.getenv("GEMINI_API_KEY", "").strip()
 
+    def _gemini_reply(self, messages):
+        gkey = self._gemini_key()
+        if not gkey:
+            return "Cloud mode active: Add GEMINI_API_KEY in Streamlit Cloud Secrets to enable live AI chat."
+        sys_parts = [m["content"] for m in (messages or []) if m.get("role") == "system" and m.get("content")]
+        contents = []
+        for m in (messages or []):
+            if m.get("role") in ("user", "assistant") and m.get("content"):
+                role = "user" if m["role"] == "user" else "model"
+                contents.append({"role": role, "parts": [{"text": str(m["content"])}]})
+        payload = {"contents": contents or [{"role": "user", "parts": [{"text": "Hello"}]}]}
+        if sys_parts:
+            payload["systemInstruction"] = {"parts": [{"text": chr(10).join(sys_parts)}]}
+        url = f"https://googleapis.com{gkey}"
+        req = _ureq.Request(url, data=_json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with _ureq.urlopen(req, timeout=30) as resp:
+                data = _json.loads(resp.read().decode("utf-8"))
+            return data["candidates"][0]["content"]["parts"][0]["text"]
+        except Exception as ge:
+            return f"Gemini Cloud Fallback Error: {ge}"
+
     def embeddings(self, model="", prompt="", **kwargs):
         try:
             return _raw_ollama.embeddings(model=model, prompt=prompt, **kwargs)
         except Exception:
-            import hashlib; b = hashlib.sha256((prompt or "").encode()).digest(); return {"embedding": [x / 255.0 for x in b] * 24}
+            import hashlib; b = hashlib.sha256((prompt or "").encode()).digest()
+            return {"embedding": [x / 255.0 for x in b] * 24}
 
     def list(self):
         try:
             return _raw_ollama.list()
         except Exception:
-            return {"models": [{"model": "gemini-2.5-flash"}]}
+            return {"models": [{"model": "gemini-2.5-flash"}]} 
 
     def chat(self, model="", messages=None, stream=False, options=None, **kwargs):
+        if stream:
+            def _safe_stream():
+                try:
+                    for ch in _raw_ollama.chat(model=model, messages=messages or [], stream=True, options=options, **kwargs):
+                        yield ch
+                except Exception:
+                    yield {"message": {"content": self._gemini_reply(messages)}}
+            return _safe_stream()
         try:
-            return _raw_ollama.chat(model=model, messages=messages or [], stream=stream, options=options, **kwargs)
+            return _raw_ollama.chat(model=model, messages=messages or [], stream=False, options=options, **kwargs)
         except Exception:
-            gkey = self._gemini_key()
-            if not gkey:
-                msg = "Cloud mode active: Add GEMINI_API_KEY in Streamlit Cloud Secrets to enable live AI chat."
-                return iter([{"message": {"content": msg}}]) if stream else {"message": {"content": msg}}
-            sys_parts = [m["content"] for m in (messages or []) if m.get("role") == "system" and m.get("content")]
-            contents = []
-            for m in (messages or []):
-                if m.get("role") in ("user", "assistant") and m.get("content"):
-                    role = "user" if m["role"] == "user" else "model"
-                    contents.append({"role": role, "parts": [{"text": str(m["content"])}]})
-            payload = {"contents": contents or [{"role": "user", "parts": [{"text": "Hello"}]}]}
-            if sys_parts:
-                payload["systemInstruction"] = {"parts": [{"text": chr(10).join(sys_parts)}]}
-            url = f"https://googleapis.com{gkey}"
-            req = _ureq.Request(url, data=_json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
-            try:
-                with _ureq.urlopen(req, timeout=30) as resp:
-                    data = _json.loads(resp.read().decode("utf-8"))
-                reply = data["candidates"][0]["content"]["parts"][0]["text"]
-            except Exception as ge:
-                reply = f"Gemini Cloud Fallback Error: {ge}"
-            return iter([{"message": {"content": reply}}]) if stream else {"message": {"content": reply}}
+            return {"message": {"content": self._gemini_reply(messages)}}
 
 ollama = _CloudSafeOllama()
 
