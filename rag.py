@@ -1,7 +1,7 @@
 import os
 import re
 import glob
-import ollama
+from harness import ollama
 import numpy as np
 from pypdf import PdfReader
 

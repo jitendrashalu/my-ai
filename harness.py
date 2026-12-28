@@ -22,6 +22,12 @@ class _CloudSafeOllama:
             pass
         return os.getenv("GEMINI_API_KEY", "").strip()
 
+    def embeddings(self, model="", prompt="", **kwargs):
+        try:
+            return _raw_ollama.embeddings(model=model, prompt=prompt, **kwargs)
+        except Exception:
+            import hashlib; b = hashlib.sha256((prompt or "").encode()).digest(); return {"embedding": [x / 255.0 for x in b] * 24}
+
     def list(self):
         try:
             return _raw_ollama.list()

@@ -22,7 +22,7 @@ import asyncio
 from datetime import datetime, date
 import numpy as np
 import streamlit as st
-import ollama
+from harness import ollama
 from pypdf import PdfReader
 from harness import AIHarness
 
