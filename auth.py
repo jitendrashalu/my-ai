@@ -1,5 +1,13 @@
 import uuid, os, re, json, sqlite3, secrets, urllib.parse, urllib.request, urllib.error
 import streamlit as st
+import streamlit as _st
+try:
+    for _k, _v in _st.secrets.items():
+        if isinstance(_v, str):
+            os.environ[_k] = _v.strip()
+except Exception:
+    pass
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(BASE_DIR, ".env")
