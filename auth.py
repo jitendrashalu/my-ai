@@ -119,8 +119,8 @@ def _handle_google_callback():
                     u_name = f"{base_u}_{secrets.token_hex(2)}"
                     conn.execute("INSERT INTO users (username, full_name, email, password_hash, salt) VALUES (?, ?, ?, ?, ?)", (u_name, name, email, "GOOGLE_OAUTH_VERIFIED", "GOOGLE_OAUTH"))
                     row = conn.execute("SELECT id, username, full_name, email FROM users WHERE email=?", (email,)).fetchone()
+            st.query_params.clear()
             _save_session({"id": row[0], "username": row[1], "full_name": row[2], "email": row[3]})
-            st.rerun()
     except Exception as e:
         detail = e.read().decode("utf-8", errors="ignore") if isinstance(e, urllib.error.HTTPError) else str(e)
         st.query_params.clear()
@@ -150,7 +150,7 @@ def _open_auth_modal():
     st.markdown('<div style="text-align:center;padding:6px 0 16px 0;"><h3 style="margin:0;font-size:22px;font-weight:800;color:#ffffff;">Welcome to MY AI</h3><p style="margin:6px 0 0 0;font-size:13px;color:#94a3b8;">Sign in directly with your Google account</p></div>', unsafe_allow_html=True)
     g_url = _google_auth_url()
     if g_url:
-        st.markdown(f'<a href="{g_url}" target="_top" style="display:flex;align-items:center;justify-content:center;gap:12px;width:100%;padding:12px 18px;border-radius:12px;background:#ffffff;color:#1f2937;font-weight:700;font-size:15px;text-decoration:none;border:1px solid #d1d5db;margin:8px 0 12px 0;"><img src="{google_icon}" width="20" height="20"/><span>Continue with Google</span></a>', unsafe_allow_html=True)
+        st.link_button("Continue with Google", g_url, use_container_width=True, type="primary")
     else:
         st.warning("Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env file.")
 
