@@ -137,4 +137,12 @@ def apply_fluid_theme():
 
     @media (min-width: 769px) {{ section[data-testid="stSidebar"] {{ min-width: 295px !important; max-width: 315px !important; }} }}
     @media (max-width: 768px) {{ section[data-testid="stSidebar"] {{ width: 82vw !important; max-width: 300px !important; }} }}
+    
+    @media (max-width: 768px) {
+        section[data-testid="stSidebar"][aria-expanded="false"] { display: none !important; width: 0px !important; min-width: 0px !important; pointer-events: none !important; }
+        section[data-testid="stSidebar"][aria-expanded="true"] { width: 82vw !important; max-width: 300px !important; z-index: 99999 !important; }
+        [data-testid="stAppViewContainer"] { overflow-x: hidden !important; width: 100vw !important; }
+        div[data-testid="stHorizontalBlock"]:first-of-type { flex-wrap: wrap !important; justify-content: center !important; gap: 6px !important; }
+        div[data-testid="stHorizontalBlock"]:first-of-type > div { flex: 1 1 45% !important; min-width: 45% !important; max-width: 48% !important; }
+    }
     </style>""", unsafe_allow_html=True)
