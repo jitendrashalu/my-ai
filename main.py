@@ -1,4 +1,4 @@
-import ollama
+from harness import ollama
 
 # Stores the conversation history so the AI remembers context
 messages = [
