@@ -429,7 +429,10 @@ class AIHarness:
                 tool_futures[tool_name] = pool.submit(self._run_tool_sync, tool_name, args)
 
             if rag_future:
-                trace.retrieved_docs = rag_future.result()
+                try:
+            trace.retrieved_docs = rag_future.result()
+        except Exception:
+            trace.retrieved_docs = []
             for t_name, fut in tool_futures.items():
                 out = fut.result()
                 trace.tool_outputs[t_name] = out
