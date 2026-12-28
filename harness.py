@@ -23,9 +23,8 @@ class _CloudSafeOllama:
         return os.getenv("GEMINI_API_KEY", "").strip()
 
     def _gemini_reply(self, messages):
+        import time as _tm
         gkey = self._gemini_key()
-        if not gkey:
-            return "Cloud mode active: Add GEMINI_API_KEY in Streamlit Cloud Secrets to enable live AI chat."
         sys_parts = [m["content"] for m in (messages or []) if m.get("role") == "system" and m.get("content")]
         contents = []
         for m in (messages or []):
@@ -36,16 +35,30 @@ class _CloudSafeOllama:
         if sys_parts:
             payload["systemInstruction"] = {"parts": [{"text": chr(10).join(sys_parts)}]}
         last_err = ""
-        for _mdl in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"):
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{_mdl}:generateContent?key={gkey}"
-            req = _ureq.Request(url, data=_json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+        if gkey:
+            for _mdl in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash"):
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{_mdl}:generateContent?key={gkey}"
+                req = _ureq.Request(url, data=_json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+                try:
+                    with _ureq.urlopen(req, timeout=25) as resp:
+                        data = _json.loads(resp.read().decode("utf-8"))
+                    return data["candidates"][0]["content"]["parts"][0]["text"]
+                except Exception as ge:
+                    last_err = str(ge)
+                    _tm.sleep(1.2)
+        cf_id = (str(_st.secrets.get("CLOUDFLARE_ACCOUNT_ID", "")) if hasattr(_st, "secrets") else os.getenv("CLOUDFLARE_ACCOUNT_ID", "")).strip()
+        cf_tok = (str(_st.secrets.get("CLOUDFLARE_API_TOKEN", "")) if hasattr(_st, "secrets") else os.getenv("CLOUDFLARE_API_TOKEN", "")).strip()
+        if cf_id and cf_tok:
+            cf_url = f"https://api.cloudflare.com/client/v4/accounts/{cf_id}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+            cf_msgs = [{"role": m.get("role", "user"), "content": str(m.get("content", ""))} for m in (messages or []) if m.get("content")]
+            cf_req = _ureq.Request(cf_url, data=_json.dumps({"messages": cf_msgs}).encode("utf-8"), headers={"Authorization": f"Bearer {cf_tok}", "Content-Type": "application/json"}, method="POST")
             try:
-                with _ureq.urlopen(req, timeout=30) as resp:
-                    data = _json.loads(resp.read().decode("utf-8"))
-                return data["candidates"][0]["content"]["parts"][0]["text"]
-            except Exception as ge:
-                last_err = str(ge)
-        return f"Gemini Cloud Fallback Error: {last_err}"
+                with _ureq.urlopen(cf_req, timeout=30) as cresp:
+                    cdata = _json.loads(cresp.read().decode("utf-8"))
+                return cdata["result"]["response"]
+            except Exception as ce:
+                last_err = f"{last_err} | CF: {ce}"
+        return f"Cloud AI temporarily busy ({last_err}). Please retry in a few seconds."
 
     def embeddings(self, model="", prompt="", **kwargs):
         try:
