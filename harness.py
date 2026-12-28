@@ -44,8 +44,7 @@ class _CloudSafeOllama:
                     contents.append({"role": role, "parts": [{"text": str(m["content"])}]})
             payload = {"contents": contents or [{"role": "user", "parts": [{"text": "Hello"}]}]}
             if sys_parts:
-                payload["systemInstruction"] = {"parts": [{"text": "
-".join(sys_parts)}]}
+                payload["systemInstruction"] = {"parts": [{"text": chr(10).join(sys_parts)}]}
             url = f"https://googleapis.com{gkey}"
             req = _ureq.Request(url, data=_json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
             try:
