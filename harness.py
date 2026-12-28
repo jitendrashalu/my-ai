@@ -298,6 +298,10 @@ class AIHarness:
         return self._run_tool_sync(tool_name, arguments)
 
     def plan_actions(self, prompt: str, has_docs: bool, has_image: bool, has_attachment: bool, history: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+        from context_engine import resolve_chat_and_image_context as _res_ctx
+        _is_ctx_img, _ctx_img_prompt = _res_ctx(prompt, history if "history" in locals() else [])
+        if _is_ctx_img:
+            return {"intent": "image_generation", "tools": [("generate_image", {"prompt": _ctx_img_prompt})], "use_rag": False, "use_web": False, "reasoning": ["Resolved multi-turn visual context"]}
         p_low = prompt.lower().strip()
         clean_low = re.sub(r"^(please|can you|could you|hey my ai|my ai)[,\s]+", "", p_low).strip()
         if re.match(r"^(make|create|draw|paint|render|generate|show me)\s+(a\s+|an\s+)?(?!list|table|code|python|script|email|mail|pdf|plan|summary|note|notes|quiz|resume|essay)", clean_low):
