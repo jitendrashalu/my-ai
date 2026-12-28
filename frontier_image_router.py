@@ -15,7 +15,7 @@ def generate_cloudflare_flux(prompt: str, out_path: str):
     aid, tok = _get_cf_creds()
     if not aid or not tok:
         return False, "Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN in Secrets"
-    url = f"https://cloudflare.com{aid}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    url = f"https://api.cloudflare.com/client/v4/accounts/{aid}/ai/run/@cf/black-forest-labs/flux-1-schnell"
     req = urllib.request.Request(url, data=json.dumps({"prompt": prompt}).encode("utf-8"), headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
