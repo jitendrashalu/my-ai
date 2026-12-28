@@ -467,20 +467,9 @@ class AIHarness:
             tool_futures = {}
             for tool_name, args in plan["tools"]:
                 if tool_name == "generate_image":
-                    try:
-                        enh = ollama.chat(
-                            model=self.base_model,
-                            messages=[
-                                {"role": "system", "content": "Expand into ONE vivid, photorealistic visual prompt (max 45 words). No text, logos, or watermarks. Output ONLY the prompt."},
-                                {"role": "user", "content": args["prompt"]}
-                            ],
-                            options={"temperature": 0.3, "num_predict": 80, "num_ctx": 1024}
-                        )
-                        ep = enh["message"]["content"].strip().strip('"')
-                        if len(ep) > 10:
-                            args["prompt"] = ep
-                    except Exception:
-                        pass
+                    raw_p = re.sub(r"^(generate|create|make|draw|paint|render)\s+(an?\s+)?(image|img|pic|picture|photo)\s+(of\s+)?", "", str(args.get("prompt", "")), flags=re.I).strip()
+                    raw_p = re.sub(r"\b(img|pic)\b", "", raw_p, flags=re.I).strip(" ,")
+                    args["prompt"] = raw_p or str(args.get("prompt", ""))
                 tool_futures[tool_name] = pool.submit(self._run_tool_sync, tool_name, args)
 
             if rag_future:
