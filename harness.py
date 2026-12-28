@@ -274,7 +274,9 @@ class AIHarness:
     def plan_actions(self, prompt: str, has_docs: bool, has_image: bool, has_attachment: bool, history: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         p_low = prompt.lower().strip()
         clean_low = re.sub(r"^(please|can you|could you|hey my ai|my ai)[,\s]+", "", p_low).strip()
-        if (any(w in clean_low for w in ("generate image", "generate an image", "create image", "create an image", "make an image", "draw a ", "draw an ", "generate picture", "generate a picture", "create a photo", "make a wallpaper", "make img", "create img", "generate img")) or (re.search(r"(^|\b)(img|image|pic|picture|photo|wallpaper|sketch|illustration)\b", clean_low) and not any(q in clean_low for q in ("what is", "explain", "analyze", "describe", "diagnose", "identify", "disease", "plant", "leaf")))):
+        if re.match(r"^(make|create|draw|paint|render|generate|show me)\s+(a\s+|an\s+)?(?!list|table|code|python|script|email|mail|pdf|plan|summary|note|notes|quiz|resume|essay)", clean_low):
+            return {"intent": "image_generation", "tools": [("generate_image", {"prompt": prompt})], "use_rag": False, "use_web": False, "reasoning": ["Generate requested visual"]}
+        if (any(w in clean_low for w in ("generate image", "generate an image", "create image", "create an image", "make an image", "draw a ", "draw an ", "generate picture", "generate a picture", "create a photo", "make a wallpaper", "make img", "create img", "generate img", "create pic", "make pic", "make a pic", "draw ", "paint ", "render ")) or (re.search(r"(^|\b)(img|image|pic|picture|photo|wallpaper|sketch|illustration)\b", clean_low) and not any(q in clean_low for q in ("what is", "explain", "analyze", "describe", "diagnose", "identify", "disease", "plant", "leaf")))):
             return {"intent": "image_generation", "tools": [("generate_image", {"prompt": prompt})], "use_rag": False, "use_web": False, "reasoning": ["Generate requested image"]}
         plan = {"intent": "chat", "tools": [], "use_rag": has_docs}
 
@@ -310,7 +312,7 @@ class AIHarness:
                 plan["tools"].append(("generate_image", {"prompt": prev_assistant[:500]}))
                 return plan
 
-        if (any(w in clean_low for w in ("generate image", "generate an image", "create image", "create an image", "make an image", "draw a ", "draw an ", "generate picture", "generate a picture", "create a photo", "make a wallpaper", "make img", "create img", "generate img")) or (re.search(r"(^|\b)(img|image|pic|picture|photo|wallpaper|sketch|illustration)\b", clean_low) and not any(q in clean_low for q in ("what is", "explain", "analyze", "describe", "diagnose", "identify", "disease", "plant", "leaf")))):
+        if (any(w in clean_low for w in ("generate image", "generate an image", "create image", "create an image", "make an image", "draw a ", "draw an ", "generate picture", "generate a picture", "create a photo", "make a wallpaper", "make img", "create img", "generate img", "create pic", "make pic", "make a pic", "draw ", "paint ", "render ")) or (re.search(r"(^|\b)(img|image|pic|picture|photo|wallpaper|sketch|illustration)\b", clean_low) and not any(q in clean_low for q in ("what is", "explain", "analyze", "describe", "diagnose", "identify", "disease", "plant", "leaf")))):
             plan["intent"] = "image_generation"
             plan["tools"].append(("generate_image", {"prompt": prompt}))
             return plan

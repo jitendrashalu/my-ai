@@ -8,6 +8,18 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(BASE_DIR, ".env")
 
 def _load_env_file():
+    try:
+        import streamlit as _st
+        for _k, _v in _st.secrets.items():
+            if isinstance(_v, str): os.environ[_k] = _v.strip().strip(")
+    except Exception:
+        pass
+    try:
+        import streamlit as _st
+        for _k, _v in _st.secrets.items():
+            if isinstance(_v, str): os.environ[_k] = _v.strip().strip(")
+    except Exception:
+        pass
     if os.path.exists(ENV_PATH):
         with open(ENV_PATH, "r", encoding="utf-8-sig", errors="ignore") as _ef:
             for _line in _ef:
