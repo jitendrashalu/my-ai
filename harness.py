@@ -9,7 +9,55 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional, Tuple
-import ollama
+import ollama as _raw_ollama
+import urllib.request as _ureq, json as _json, streamlit as _st
+
+class _CloudSafeOllama:
+    @staticmethod
+    def _gemini_key():
+        try:
+            if "GEMINI_API_KEY" in _st.secrets:
+                return str(_st.secrets["GEMINI_API_KEY"]).strip()
+        except Exception:
+            pass
+        return os.getenv("GEMINI_API_KEY", "").strip()
+
+    def list(self):
+        try:
+            return _raw_ollama.list()
+        except Exception:
+            return {"models": [{"model": "gemini-2.5-flash"}]}
+
+    def chat(self, model="", messages=None, stream=False, options=None, **kwargs):
+        try:
+            return _raw_ollama.chat(model=model, messages=messages or [], stream=stream, options=options, **kwargs)
+        except Exception:
+            gkey = self._gemini_key()
+            if not gkey:
+                msg = "Cloud mode active: Add GEMINI_API_KEY in Streamlit Cloud Secrets to enable live AI chat."
+                return iter([{"message": {"content": msg}}]) if stream else {"message": {"content": msg}}
+            sys_parts = [m["content"] for m in (messages or []) if m.get("role") == "system" and m.get("content")]
+            contents = []
+            for m in (messages or []):
+                if m.get("role") in ("user", "assistant") and m.get("content"):
+                    role = "user" if m["role"] == "user" else "model"
+                    contents.append({"role": role, "parts": [{"text": str(m["content"])}]})
+            payload = {"contents": contents or [{"role": "user", "parts": [{"text": "Hello"}]}]}
+            if sys_parts:
+                payload["systemInstruction"] = {"parts": [{"text": "
+".join(sys_parts)}]}
+            url = f"https://googleapis.com{gkey}"
+            req = _ureq.Request(url, data=_json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with _ureq.urlopen(req, timeout=30) as resp:
+                    data = _json.loads(resp.read().decode("utf-8"))
+                reply = data["candidates"][0]["content"]["parts"][0]["text"]
+            except Exception as ge:
+                reply = f"Gemini Cloud Fallback Error: {ge}"
+            return iter([{"message": {"content": reply}}]) if stream else {"message": {"content": reply}}
+
+ollama = _CloudSafeOllama()
+
 
 # --- Module-Level High-Speed LRU + TTL Caches (Persist Across Reruns) ---
 _TOOL_CACHE: Dict[str, Tuple[float, str]] = {}
