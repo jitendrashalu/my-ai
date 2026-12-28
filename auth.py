@@ -56,7 +56,7 @@ def _save_session(user: dict):
 
 def _google_auth_url() -> str:
     _load_env_file()
-    cid = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    cid = _clean_cid(os.getenv("GOOGLE_CLIENT_ID", "")).strip()
     if not cid or "PASTE_" in cid:
         return ""
     params = {
@@ -75,7 +75,7 @@ def _handle_google_callback():
     if not code_param or st.session_state.get("current_user"):
         return
     _load_env_file()
-    cid = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    cid = _clean_cid(os.getenv("GOOGLE_CLIENT_ID", "")).strip()
     csec = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
     if not cid or not csec:
         st.error("Missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET in .env!")
