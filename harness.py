@@ -35,7 +35,7 @@ class _CloudSafeOllama:
         payload = {"contents": contents or [{"role": "user", "parts": [{"text": "Hello"}]}]}
         if sys_parts:
             payload["systemInstruction"] = {"parts": [{"text": chr(10).join(sys_parts)}]}
-        url = f"https://googleapis.com{gkey}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gkey}"
         req = _ureq.Request(url, data=_json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
         try:
             with _ureq.urlopen(req, timeout=30) as resp:
@@ -477,9 +477,10 @@ class AIHarness:
             tool_futures = {}
             for tool_name, args in plan["tools"]:
                 if tool_name == "generate_image":
-                    raw_p = re.sub(r"^(generate|create|make|draw|paint|render)\s+(an?\s+)?(image|img|pic|picture|photo)\s+(of\s+)?", "", str(args.get("prompt", "")), flags=re.I).strip()
+                    raw_p = re.sub(r"^(please\s+|can you\s+|could you\s+)?(generate|create|make|draw|paint|render|show me)\s+(an?\s+)?(image|img|pic|picture|photo|wallpaper|sketch|illustration)?\s*(of\s+)?", "", str(args.get("prompt", "")), flags=re.I).strip()
                     raw_p = re.sub(r"\b(img|pic)\b", "", raw_p, flags=re.I).strip(" ,")
-                    args["prompt"] = raw_p or str(args.get("prompt", ""))
+                    subj = raw_p or str(args.get("prompt", ""))
+                    args["prompt"] = f"{subj}, highly detailed, sharp focus, photorealistic lighting"
                 tool_futures[tool_name] = pool.submit(self._run_tool_sync, tool_name, args)
 
             if rag_future:
