@@ -1,4 +1,16 @@
-﻿import os
+def _is_image_gen_intent(text: str) -> bool:
+    t = str(text or "").lower().strip()
+    img_words = ("img", "image", "picture", "photo", "art", "wallpaper", "illustration", "portrait", "drawing")
+    act_words = ("generate", "genrate", "grtes", "make", "create", "draw", "render", "show me a", "paint")
+    return any(w in t for w in img_words) and (any(a in t for a in act_words) or len(t.split()) <= 4)
+
+def _clean_prompt_preview(p: str) -> str:
+    t = str(p or "").strip()
+    return t.split("Latest User Message:")[-1].strip() if "Latest User Message:" in t else t
+
+from chunking_tokenizer import hybrid_smart_chunk, count_tokens, hierarchical_parent_child_chunks
+from rlhf_engine import render_feedback_bar, get_rlhf_policy_hint, export_dpo_dataset
+import os
 import re
 import io
 import sys
@@ -92,14 +104,7 @@ st.markdown("""
     /* Pitch-Black #030014 Space Starfield & Top Black-Hole Horizon */
     .stApp {
         background-color: #030014 !important;
-        background-image:
-            radial-gradient(ellipse 65% 32% at 50% -4%, rgba(168, 85, 247, 0.55) 0%, rgba(112, 66, 248, 0.25) 38%, transparent 72%),
-            radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.55) 1px, transparent 1.5px),
-            radial-gradient(circle at 82% 16%, rgba(255, 255, 255, 0.45) 1px, transparent 1.5px),
-            radial-gradient(circle at 34% 64%, rgba(192, 132, 252, 0.5) 1px, transparent 1.5px),
-            radial-gradient(circle at 74% 58%, rgba(56, 189, 248, 0.5) 1px, transparent 1.5px),
-            radial-gradient(circle at 12% 84%, rgba(255, 255, 255, 0.4) 1px, transparent 1.5px),
-            radial-gradient(circle at 91% 81%, rgba(255, 255, 255, 0.45) 1px, transparent 1.5px) !important;
+        background-image: none;
         color: #f8fafc !important;
     }
 
@@ -124,7 +129,7 @@ st.markdown("""
         width: 32px;
         height: 32px;
         border-radius: 50%;
-        background: radial-gradient(circle at 30% 30%, #c084fc, #4f46e5);
+        background: #040812;
         box-shadow: 0 0 18px rgba(168, 85, 247, 0.85);
         display: inline-flex;
         align-items: center;
@@ -133,15 +138,7 @@ st.markdown("""
     }
 
     /* Glowing Black-Hole Event Horizon Arc at Top Center */
-    .blackhole-arc {
-        width: 420px;
-        height: 110px;
-        margin: -1.4rem auto 0.5rem auto;
-        border-radius: 0 0 240px 240px;
-        background: radial-gradient(ellipse at 50% 0%, #030014 42%, rgba(168, 85, 247, 0.75) 68%, rgba(56, 189, 248, 0.35) 85%, transparent 100%);
-        box-shadow: 0 18px 60px rgba(139, 92, 246, 0.45);
-        pointer-events: none;
-    }
+    
 
     /* Sidebar Obsidian Space Theme */
     section
@@ -368,6 +365,9 @@ def create_new_chat():
     st.session_state.messages = []
 
 def smart_chunk(text, max_chars=800, overlap=150):
+    return hybrid_smart_chunk(text, strategy='recursive_token', max_tokens=max(128, max_chars // 4), overlap_tokens=max(16, overlap // 4))
+
+def _legacy_smart_chunk(text, max_chars=800, overlap=150):
     text = re.sub(r"\s+", " ", text).strip()
     sentences = re.split(r"(?<=[.!?]) +", text)
     chunks, current = [], ""
@@ -430,117 +430,246 @@ def retrieve_context(query, chunks, embeddings, top_k=5):
 
 if "chunks" not in st.session_state:
     st.session_state.chunks, st.session_state.embeddings = build_or_load_index()
+if "guest_boot_clean" not in st.session_state:
+    st.session_state.guest_boot_clean = True
+    has_oauth = any(k in st.query_params for k in ("code", "state", "session", "oauth"))
+    if not st.session_state.get("current_user") and not has_oauth:
+        st.session_state.messages = []
+        st.session_state.active_chat_id = str(uuid.uuid4())
+
+from auth import init_auth_session
+current_user = init_auth_session()
+
+st.markdown("""<style>
+[data-testid="stChatMessageAvatarAssistant"],
+[data-testid="stChatMessageAvatarUser"],
+[data-testid="chatAvatarIcon-assistant"],
+[data-testid="chatAvatarIcon-user"] {
+    display: none !important;
+}
+[data-testid="stChatMessage"] {
+    gap: 0 !important;
+}
+</style>""", unsafe_allow_html=True)
+
 if "all_chats" not in st.session_state:
     st.session_state.all_chats = load_all_chats()
 if "current_chat_id" not in st.session_state:
     create_new_chat()
 if "active_page" not in st.session_state:
     st.session_state.active_page = "home"
+if "fresh_boot_done" not in st.session_state:
+    st.session_state.fresh_boot_done = True
+    st.session_state.active_page = "home"
+    if not st.session_state.get("current_user"):
+        st.session_state.messages = []
+        st.session_state.active_chat_id = str(uuid.uuid4())
+
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
 # --- Left Sidebar: New Chat + Previous Chats History ---
-with st.sidebar:
-    st.markdown("### 🪐 MY AI")
-    if st.button("＋  New Chat", use_container_width=True, type="primary"):
-        st.session_state.active_page = "home"
-        create_new_chat()
-        st.rerun()
-
-    st.markdown("")
-    history_search = st.text_input("Search chats", placeholder="🔍 Search previous chats...", label_visibility="collapsed")
-
-    sorted_chats = sorted(
-        st.session_state.all_chats.items(),
-        key=lambda x: x[1].get("updated_at", ""),
-        reverse=True
-    )
-
-    today_str = date.today().isoformat()
-    today_chats = [(cid, c) for cid, c in sorted_chats if c.get("updated_at", "").startswith(today_str)]
-    older_chats = [(cid, c) for cid, c in sorted_chats if not c.get("updated_at", "").startswith(today_str)]
-
-    def render_chat_group(group_label, items):
-        filtered = [
-            (cid, c) for cid, c in items
-            if not history_search or history_search.lower() in c.get("title", "").lower()
-        ]
-        if not filtered:
-            return
-        st.caption(group_label)
-        for cid, cdata in filtered:
-            title = cdata.get("title", "Untitled Chat")
-            is_active = (cid == st.session_state.current_chat_id)
-            col_t, col_d = st.columns([5, 1])
-            display_label = f"● {title}" if is_active else title
-            if col_t.button(display_label, key=f"open_{cid}", use_container_width=True):
-                st.session_state.active_page = "home"
-                st.session_state.current_chat_id = cid
-                st.session_state.messages = list(cdata.get("messages", []))
+model_name = DEFAULT_MODEL if 'DEFAULT_MODEL' in globals() else "llama3.2"
+vision_model = "qwen2.5vl:3b"
+temperature = 0.7
+top_k = 5
+reasoning_on = True
+web_search_on = True
+auto_route_on = True
+cache_on = True
+show_trace = False
+voice_on = False
+tts_enabled = False
+voice_reply_on = False
+if False:  # Hidden Settings UI
+        with st.expander("⚙️ Settings"):
+            model_options = ["llama3.2", "llama3.1:8b", "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF"]
+            model_name = st.selectbox("Chat Model", options=model_options, index=0)
+            vision_options = ["qwen2.5vl:3b", "llama3.2-vision", "moondream"]
+            vision_model = st.selectbox("Vision Model", options=vision_options, index=0)
+            top_k = st.slider("Memory depth", 2, 10, 5)
+            web_search_on = st.toggle("Real-Time Web Search", value=True)
+            voice_reply_on = st.toggle("🎙️ Spoken Voice Replies", value=True)
+            reasoning_on = st.toggle("🧠 Deep Reasoning", value=True)
+            auto_route_on = st.toggle("🔀 Auto Model Routing", value=True)
+            cache_on = st.toggle("⚡ Semantic & Tool Caching", value=True)
+            c_stats = AIHarness.get_cache_stats()
+            st.caption(f"Cache: {c_stats['hit_rate']} hit rate ({c_stats['hits']} hits / {c_stats['cached_responses']} saved)")
+            if st.button("🧹 Clear AI Cache", use_container_width=True):
+                AIHarness.clear_caches()
+                _QUERY_EMB_CACHE.clear()
+                st.toast("AI caches cleared!")
+            show_trace = st.toggle("🔍 Show Harness Trace & Eval", value=True)
+            st.divider()
+            hf_ds = st.text_input("HF Dataset ID", placeholder="e.g. fka/awesome-chatgpt-prompts")
+            hf_col = st.text_input("Text Column", value="prompt")
+            hf_rows = st.number_input("Rows to stream", min_value=10, max_value=2000, value=100, step=50)
+            if st.button("🤗 Stream & Index Dataset", use_container_width=True) and hf_ds:
+                h_tmp = AIHarness(model_name=model_name)
+                with st.spinner("Streaming from Hugging Face..."):
+                    asyncio.run(h_tmp.execute_mcp_tool("ingest_hf_dataset", {"dataset_name": hf_ds.strip(), "text_column": hf_col.strip(), "max_rows": int(hf_rows)}))
+                    st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
                 st.rerun()
-            if col_d.button("✕", key=f"del_{cid}", help="Delete chat"):
-                del st.session_state.all_chats[cid]
-                save_all_chats(st.session_state.all_chats)
-                if is_active:
-                    create_new_chat()
+            st.link_button("Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
+            if st.button("Sync to GitHub", use_container_width=True):
+                h_tmp = AIHarness(model_name=model_name)
+                asyncio.run(h_tmp.execute_mcp_tool("github_sync_and_push", {"commit_message": "Apply Space Black-Hole Portfolio Theme"}))
                 st.rerun()
-
-    if sorted_chats:
-        render_chat_group("Today", today_chats)
-        render_chat_group("Previous Chats", older_chats)
-    else:
-        st.caption("No previous chats yet.")
-
-    st.divider()
-    with st.expander("⚙️ Settings"):
-        model_options = ["llama3.2", "llama3.1:8b", "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF"]
-        model_name = st.selectbox("Chat Model", options=model_options, index=0)
-        vision_options = ["qwen2.5vl:3b", "llama3.2-vision", "moondream"]
-        vision_model = st.selectbox("Vision Model", options=vision_options, index=0)
-        top_k = st.slider("Memory depth", 2, 10, 5)
-        web_search_on = st.toggle("Real-Time Web Search", value=True)
-        voice_reply_on = st.toggle("🎙️ Spoken Voice Replies", value=True)
-        reasoning_on = st.toggle("🧠 Deep Reasoning", value=True)
-        auto_route_on = st.toggle("🔀 Auto Model Routing", value=True)
-        cache_on = st.toggle("⚡ Semantic & Tool Caching", value=True)
-        c_stats = AIHarness.get_cache_stats()
-        st.caption(f"Cache: {c_stats['hit_rate']} hit rate ({c_stats['hits']} hits / {c_stats['cached_responses']} saved)")
-        if st.button("🧹 Clear AI Cache", use_container_width=True):
-            AIHarness.clear_caches()
-            _QUERY_EMB_CACHE.clear()
-            st.toast("AI caches cleared!")
-        show_trace = st.toggle("🔍 Show Harness Trace & Eval", value=True)
-        st.divider()
-        hf_ds = st.text_input("HF Dataset ID", placeholder="e.g. fka/awesome-chatgpt-prompts")
-        hf_col = st.text_input("Text Column", value="prompt")
-        hf_rows = st.number_input("Rows to stream", min_value=10, max_value=2000, value=100, step=50)
-        if st.button("🤗 Stream & Index Dataset", use_container_width=True) and hf_ds:
-            h_tmp = AIHarness(model_name=model_name)
-            with st.spinner("Streaming from Hugging Face..."):
-                asyncio.run(h_tmp.execute_mcp_tool("ingest_hf_dataset", {"dataset_name": hf_ds.strip(), "text_column": hf_col.strip(), "max_rows": int(hf_rows)}))
-                st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
-            st.rerun()
-        st.link_button("Open GitHub", "https://" + "github" + ".com/jitendrashalu/my-ai", use_container_width=True)
-        if st.button("Sync to GitHub", use_container_width=True):
-            h_tmp = AIHarness(model_name=model_name)
-            asyncio.run(h_tmp.execute_mcp_tool("github_sync_and_push", {"commit_message": "Apply Space Black-Hole Portfolio Theme"}))
-            st.rerun()
-
-# --- Top Navigation Bar (Home / Explore / GitHub — No New Chat on Home Navbar) ---
+    
+# --- Top Navigation Bar (Centered Horizontal Row) ---
 gh_url = "https://" + "github" + ".com/jitendrashalu/my-ai"
-nav_l, nav_home, nav_exp, nav_gh = st.columns([6.2, 1.1, 1.3, 1.2])
-with nav_l:
-    st.markdown('<div class="nav-brand"><span class="nav-planet">🪐</span><span>MY AI</span></div>', unsafe_allow_html=True)
-with nav_home:
-    pass
+st.markdown("""<style>
+div[data-testid="stHorizontalBlock"]:first-of-type {
+    justify-content: center !important;
+    align-items: center !important;
+    margin: 4px auto 14px auto !important;
+}
+div[data-testid="stHorizontalBlock"]:first-of-type button,
+div[data-testid="stHorizontalBlock"]:first-of-type a[data-testid="stBaseLinkButton-secondary"] {
+    min-height: 48px !important;
+    padding: 10px 16px !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    border-radius: 12px !important;
+    background: rgba(8, 15, 32, 0.88) !important;
+    backdrop-filter: blur(14px) !important;
+    border: 1.5px solid rgba(56, 189, 248, 0.42) !important;
+    color: #f8fafc !important;
+    justify-content: center !important;
+    text-align: center !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
+    transition: all 0.2s ease !important;
+}
+div[data-testid="stHorizontalBlock"]:first-of-type button:hover,
+div[data-testid="stHorizontalBlock"]:first-of-type a[data-testid="stBaseLinkButton-secondary"]:hover {
+    border-color: #22d3ee !important;
+    transform: translateY(-2px) !important;
+    box-shadow: 0 6px 22px rgba(34, 211, 238, 0.28) !important;
+}
+</style>""", unsafe_allow_html=True)
+
+pad_l, nav_exp, nav_sch, nav_flux, nav_ag, nav_gh, pad_r = st.columns([0.05, 1.8, 1.85, 1.85, 1.8, 1.7, 0.95], gap="small")
+
 with nav_exp:
-    if st.button("🧭 Explore", use_container_width=True):
-        st.session_state.active_page = "explore"
-        st.rerun()
+    if st.session_state.active_page != "home":
+        if st.button("🏠 Chat", key="top_nav_home", use_container_width=True):
+            st.session_state.active_page = "home"
+            st.rerun()
+    else:
+        if st.button("🧭 Explore", key="top_nav_exp", use_container_width=True):
+            st.session_state.active_page = "explore"
+            st.rerun()
+
+with nav_sch:
+    with st.popover("📅 Scheduler", use_container_width=True):
+        st.markdown("#### 📅 AI Task & Mail Scheduler")
+        top_to = st.text_input("Recipient Email", placeholder="name@example.com", key="top_sch_to")
+        top_sub = st.text_input("Subject", placeholder="Meeting Reminder", key="top_sch_sub")
+        top_msg = st.text_area("Message", placeholder="Write your message...", height=75, key="top_sch_msg")
+        top_mode = st.radio("Timing", ["Send Now", "Schedule Later"], horizontal=True, key="top_sch_mode")
+        top_when = "now"
+        if top_mode == "Schedule Later":
+            tc1, tc2 = st.columns(2)
+            with tc1:
+                td = st.date_input("Date", value=date.today(), key="top_sch_d")
+            with tc2:
+                tt = st.time_input("Time", value=datetime.now().time(), key="top_sch_t")
+            top_when = f"{td.isoformat()} {tt.strftime('%H:%M')}"
+        if st.button("🚀 Schedule / Send", key="top_sch_go", use_container_width=True, type="primary"):
+            if top_to.strip() and top_msg.strip():
+                h_top = AIHarness(model_name=model_name)
+                res_top = asyncio.run(h_top.execute_mcp_tool("schedule_or_send_email", {
+                    "to_email": top_to.strip(),
+                    "subject": top_sub.strip() or "Message from My AI",
+                    "body": top_msg.strip(),
+                    "send_time": top_when
+                }))
+                st.success("Dispatched!")
+                st.caption(res_top)
+            else:
+                st.warning("Enter recipient and message.")
+
+with nav_flux:
+    with st.popover("🎨 4K FLUX", use_container_width=True):
+        st.markdown("#### 🎨 FLUX.1 4K Studio")
+        top_img_p = st.text_input("Describe image", placeholder="e.g. Futuristic city at sunset", key="top_flux_p")
+        top_style = st.selectbox("Style", ["Photorealistic 4K", "Cyberpunk Neon", "Cinematic Concept Art", "3D Render"], key="top_flux_sty")
+        if st.button("✨ Generate Image", key="top_flux_go", use_container_width=True, type="primary") and top_img_p.strip():
+            st.session_state.active_page = "home"
+            st.session_state.direct_img_prompt = f"generate image of {top_img_p.strip()}, {top_style}, ultra detailed, 4k resolution"
+            st.rerun()
+
+with nav_ag:
+    with st.popover("🤖 Agents", use_container_width=True):
+        st.markdown("#### 🤖 Autonomous AI Agents")
+        from autonomous_agents import (
+            run_code_interpreter,
+            fetch_youtube_transcript,
+            generate_pdf_document,
+            synthesize_speech_mp3,
+            transcribe_voice_note,
+            github_repo_inspector,
+        )
+        t_code, t_yt, t_pdf, t_voice, t_gh = st.tabs(["🐍 Python", "🎬 YouTube", "📄 PDF", "🎙️ Voice", "🐙 Repo/PR"])
+
+        with t_code:
+            py_in = st.text_area("Sandboxed Python Code", value="import math" + chr(10) + "print('2^16 =', 2**16)", height=95, key="ag_py_code")
+            if st.button("▶ Run Code", key="ag_py_run", use_container_width=True, type="primary"):
+                res = run_code_interpreter(py_in)
+                if res["stdout"]:
+                    st.code(res["stdout"], language="text")
+                if res["stderr"]:
+                    st.error(res["stderr"])
+                if res["chart"]:
+                    st.image(res["chart"], use_container_width=True)
+
+        with t_yt:
+            yt_url = st.text_input("YouTube URL or Video ID", placeholder="https://youtube.com...", key="ag_yt_url")
+            if st.button("📝 Summarize Video", key="ag_yt_go", use_container_width=True, type="primary") and yt_url.strip():
+                ok, tr_text = fetch_youtube_transcript(yt_url)
+                if ok:
+                    st.session_state.active_page = "home"
+                    st.session_state.direct_img_prompt = "Summarize this YouTube video transcript with key takeaways and timestamps:" + chr(10)*2 + tr_text[:8000]
+                    st.rerun()
+                else:
+                    st.error(tr_text)
+
+        with t_pdf:
+            pdf_title = st.text_input("Document Title", value="MY AI Report", key="ag_pdf_title")
+            last_ai = next((m["content"] for m in reversed(st.session_state.get("messages", [])) if m.get("role") == "assistant"), "")
+            pdf_body = st.text_area("Content (Auto-fills last AI reply)", value=last_ai, height=90, key="ag_pdf_body")
+            if st.button("📥 Build PDF", key="ag_pdf_go", use_container_width=True, type="primary") and pdf_body.strip():
+                out_pdf = generate_pdf_document(pdf_title, pdf_body)
+                with open(out_pdf, "rb") as pf:
+                    st.download_button("Download PDF File", data=pf.read(), file_name=os.path.basename(out_pdf), mime="application/pdf", use_container_width=True)
+
+        with t_voice:
+            mic_audio = st.audio_input("Record Voice Prompt", key="ag_mic")
+            if mic_audio is not None:
+                if st.button("🗣️ Send Voice to AI", key="ag_mic_send", use_container_width=True, type="primary"):
+                    spoken = transcribe_voice_note(mic_audio.getvalue())
+                    st.session_state.active_page = "home"
+                    st.session_state.direct_img_prompt = spoken
+                    st.rerun()
+            last_reply = next((m["content"] for m in reversed(st.session_state.get("messages", [])) if m.get("role") == "assistant"), "")
+            if st.button("🔊 Read Last Reply Aloud", key="ag_tts_btn", use_container_width=True) and last_reply:
+                ok, mp3_or_err = synthesize_speech_mp3(last_reply)
+                if ok:
+                    st.audio(mp3_or_err, format="audio/mp3")
+                else:
+                    st.error(mp3_or_err)
+
+        with t_gh:
+            repo_in = st.text_input("GitHub Repository", value="jitendrashalu/my-ai", key="ag_gh_repo")
+            if st.button("🔍 Inspect Repo & PRs", key="ag_gh_go", use_container_width=True, type="primary"):
+                ok, gh_md = github_repo_inspector(repo_in)
+                st.markdown(gh_md)
+
 with nav_gh:
     st.link_button("🌐 GitHub", gh_url, use_container_width=True)
 
-st.markdown('<div class="blackhole-arc"></div>', unsafe_allow_html=True)
+st.markdown('', unsafe_allow_html=True)
 
 # --- Page View 1: Explore (Autonomous Email Agent Only) ---
 if st.session_state.active_page == "explore":
@@ -598,62 +727,28 @@ if st.session_state.active_page == "explore":
                 }))
                 st.markdown(res)
 
-# --- Page View 2: Space Portfolio Hero (When No Chat Messages Active) ---
-elif not st.session_state.messages:
-    left_hero, right_orbit = st.columns([1.15, 1.05], gap="large")
-
-    with left_hero:
-        st.markdown("""
-        <div class="space-hero-left">
-            <div class="welcome-pill">✨ Autonomous Multimodal AI Workspace</div>
-            <div class="space-title">
-                Providing <span class="space-gradient-word">the best</span> AI experience.
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-        b1, b2, b3 = st.columns(3)
-        with b1:
-            with st.popover("📎 Upload File", use_container_width=True):
-                quick_files = st.file_uploader("Upload PDF, TXT, or MD", type=["pdf", "txt", "md"], accept_multiple_files=True, key="main_uploader")
-                if quick_files:
-                    for f in quick_files:
-                        with open(f.name, "wb") as out:
-                            out.write(f.getbuffer())
-                    st.session_state.chunks, st.session_state.embeddings = build_or_load_index(force_rebuild=True)
-                    st.rerun()
-        with b2:
-            with st.popover("🎨 Create 4K Art", use_container_width=True):
-                direct_img_prompt = st.text_input("Describe image", placeholder="e.g. Cosmic nebula over Gujarat")
-                if st.button("✨ Generate", use_container_width=True, type="primary") and direct_img_prompt:
-                    st.session_state.direct_img_prompt = f"generate image of {direct_img_prompt.strip()}"
-                    st.rerun()
-        with b3:
-            if st.button("📧 Email Agent", use_container_width=True):
-                st.session_state.active_page = "explore"
-                st.rerun()
-
-    with right_orbit:
-        st.markdown("""
-        <div class="constellation-grid">
-            <div class="tech-node"><div class="tech-node-icon">🎨</div><div class="tech-node-label">FLUX 4K</div><div class="tech-node-sub">3840px UHD</div></div>
-            <div class="tech-node"><div class="tech-node-icon">🌱</div><div class="tech-node-label">VISION</div><div class="tech-node-sub">Qwen2.5-VL</div></div>
-            <div class="tech-node"><div class="tech-node-icon">🛡️</div><div class="tech-node-label">GUARDRAILS</div><div class="tech-node-sub">Trust Shield</div></div>
-            <div class="tech-node"><div class="tech-node-icon">🎙️</div><div class="tech-node-label">VOICE AI</div><div class="tech-node-sub">2-Way Audio</div></div>
-            <div class="tech-node"><div class="tech-node-icon">📧</div><div class="tech-node-label">SCHEDULER</div><div class="tech-node-sub">Auto Email</div></div>
-        </div>
-        """, unsafe_allow_html=True)
 
 # --- Conversation History (Shown on Home Page) ---
 if st.session_state.active_page == "home":
-    for msg in st.session_state.messages:
+    from sidebar_ui import render_left_sidebar, save_current_chat, build_memory_context
+    render_left_sidebar()
+
+
+
+
+
+    for idx, msg in enumerate(st.session_state.messages):
         with st.chat_message(msg["role"]):
             if msg.get("image_path") and os.path.exists(msg["image_path"]):
                 st.image(msg["image_path"], use_container_width=True)
+                continue
                 with open(msg["image_path"], "rb") as img_f:
                     st.download_button("⬇️ Download 4K PNG", data=img_f.read(), file_name=os.path.basename(msg["image_path"]), mime="image/png", key=f"dl_{id(msg)}_{os.path.basename(msg['image_path'])}")
             if msg.get("content"):
                 st.markdown(msg["content"])
+            if msg.get("role") == "assistant":
+                prev_prompt = st.session_state.messages[idx - 1]["content"] if idx > 0 else ""
+                render_feedback_bar(idx, prev_prompt, msg["content"])
             if msg.get("citations"):
                 if False:  # Hidden RAG Sources UI
                     with st.expander(f"📚 Grounded Citations ({len(msg['citations'])} sources)", expanded=False):
@@ -751,7 +846,11 @@ if prompt:
     rag_fn = (lambda q, c=_chunks, e=_embs: retrieve_context(q, c, e, top_k=top_k)) if (_chunks is not None and len(_chunks) > 0) else None
 
     with st.chat_message("assistant"):
-        with st.status("Orchestrating...", expanded=False) as status_box:
+        with st.spinner(""):
+            prompt = prompt  # Fast adaptive response length
+            _mem_ctx = build_memory_context(prompt)
+            st.session_state["_active_mem_ctx"] = _mem_ctx or ""
+            save_current_chat()
             trace, stream = harness.run_pipeline(
                 prompt=prompt,
                 history=st.session_state.messages,
@@ -760,7 +859,6 @@ if prompt:
                 attached_image_path=attached_image_path,
                 enable_reasoning=reasoning_on
             )
-            status_box.update(label=f"Done ({trace.intent} • {trace.cache_status})", state="complete", expanded=False)
 
         if show_trace:
             if False:  # Hidden Harness Trace UI
@@ -775,10 +873,19 @@ if prompt:
                     if trace.reasoning_steps:
                         st.markdown(f"**Reasoning Plan:**\n{trace.reasoning_steps}")
     
+        if not trace.generated_image and _is_image_gen_intent(prompt):
+            from mcp_server import generate_image as _direct_gen_img
+            _res_path = _direct_gen_img(prompt)
+            if os.path.exists(str(_res_path)):
+                trace.generated_image = _res_path
+            else:
+                st.error(str(_res_path))
+                st.stop()
         if trace.generated_image and os.path.exists(trace.generated_image):
             st.image(trace.generated_image, use_container_width=True)
-            with open(trace.generated_image, "rb") as img_f:
-                st.download_button("⬇️ Download 4K PNG", data=img_f.read(), file_name=os.path.basename(trace.generated_image), mime="image/png", key=f"dl_live_{os.path.basename(trace.generated_image)}")
+            st.session_state.messages.append({"role": "assistant", "content": "", "image_path": trace.generated_image})
+            save_current_chat()
+            st.rerun()
 
         placeholder = st.empty()
         full_reply = ""
@@ -815,7 +922,7 @@ if prompt:
     }
     save_all_chats(st.session_state.all_chats)
 
-    if voice_reply_on and full_reply.strip():
+    if (voice_reply_on or any(w in str(prompt).lower() for w in ["speak", "voice", "read aloud", "say it", "audio"])) and full_reply.strip():
         try:
             from gtts import gTTS
             clean_speech = re.sub(r"[#*`_\[\]\(\)]", "", full_reply)[:600]
@@ -832,6 +939,7 @@ if prompt:
             pass
 
 from auth import render_sidebar_auth
+
 current_user = render_sidebar_auth()
 
 
@@ -855,10 +963,12 @@ _motion_components.html(
         }
         style.textContent = `
             [data-testid="stAppViewContainer"] {
-                background:
-                    radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.14) 0%, transparent 45%),
-                    radial-gradient(circle at 80% 75%, rgba(14, 165, 233, 0.12) 0%, transparent 50%),
-                    linear-gradient(180deg, #060814 0%, #090d1f 50%, #050711 100%) !important;
+                background: #040812;
+            }
+            /* Hide the big pink/purple glowing arc/orb on landing screen */
+            .space-orb, .hero-orb, .purple-orb, .glow-arc, .cosmic-arc, [class*="orb"], [class*="arc"] {
+                display: none !important;
+                opacity: 0 !important;
             }
         `;
 
@@ -870,7 +980,7 @@ _motion_components.html(
             width: '100vw',
             height: '100vh',
             pointerEvents: 'none',
-            zIndex: '1'
+            zIndex: '2'
         });
         doc.body.appendChild(canvas);
 
@@ -883,14 +993,15 @@ _motion_components.html(
             h = canvas.height = win.innerHeight;
         });
 
-        // Subtle AI Neural Constellation Nodes
-        const nodeCount = Math.min(55, Math.floor((w * h) / 24000));
+        // High-visibility AI Neural Network Constellation
+        const nodeCount = Math.min(75, Math.floor((w * h) / 16000));
         const nodes = Array.from({ length: nodeCount }, () => ({
             x: Math.random() * w,
             y: Math.random() * h,
-            vx: (Math.random() - 0.5) * 0.35,
-            vy: (Math.random() - 0.5) * 0.35,
-            r: 1.4 + Math.random() * 1.4
+            vx: (Math.random() - 0.5) * 0.45,
+            vy: (Math.random() - 0.5) * 0.45,
+            r: 2.0 + Math.random() * 1.8,
+            pulse: Math.random() * Math.PI * 2
         }));
 
         let pointer = { x: -9999, y: -9999 };
@@ -898,6 +1009,10 @@ _motion_components.html(
             win._aiNeuralBound = true;
             win._aiPointer = pointer;
             doc.addEventListener('pointermove', (e) => {
+                win._aiPointer.x = e.clientX;
+                win._aiPointer.y = e.clientY;
+            }, { passive: true, capture: true });
+            doc.addEventListener('pointerdown', (e) => {
                 win._aiPointer.x = e.clientX;
                 win._aiPointer.y = e.clientY;
             }, { passive: true, capture: true });
@@ -909,10 +1024,11 @@ _motion_components.html(
             if (!doc.body.contains(canvas)) return;
             ctx.clearRect(0, 0, w, h);
 
-            // Soft cursor neural glow
+            // Interactive cursor/touch neural spotlight
             if (pointer.x > 0) {
-                const glow = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 200);
-                glow.addColorStop(0, 'rgba(99, 102, 241, 0.12)');
+                const glow = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 240);
+                glow.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+                glow.addColorStop(0.5, 'rgba(99, 102, 241, 0.1)');
                 glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
                 ctx.fillStyle = glow;
                 ctx.fillRect(0, 0, w, h);
@@ -922,17 +1038,18 @@ _motion_components.html(
                 const a = nodes[i];
                 a.x += a.vx;
                 a.y += a.vy;
+                a.pulse += 0.03;
                 if (a.x < 0 || a.x > w) a.vx *= -1;
                 if (a.y < 0 || a.y > h) a.vy *= -1;
 
-                // Connect nearby neural nodes
+                // Brighter, longer-range synaptic connections
                 for (let j = i + 1; j < nodes.length; j++) {
                     const b = nodes[j];
                     const dist = Math.hypot(a.x - b.x, a.y - b.y);
-                    if (dist < 145) {
-                        const alpha = (1 - dist / 145) * 0.22;
-                        ctx.strokeStyle = `rgba(129, 140, 248, ${alpha})`;
-                        ctx.lineWidth = 0.8;
+                    if (dist < 175) {
+                        const alpha = (1 - dist / 175) * 0.45;
+                        ctx.strokeStyle = `rgba(96, 165, 250, ${alpha})`;
+                        ctx.lineWidth = 1.15;
                         ctx.beginPath();
                         ctx.moveTo(a.x, a.y);
                         ctx.lineTo(b.x, b.y);
@@ -940,19 +1057,21 @@ _motion_components.html(
                     }
                 }
 
-                // Connect nodes near mouse/touch pointer
+                // Strong cyan synaptic connections to mouse/touch pointer
                 const pDist = Math.hypot(a.x - pointer.x, a.y - pointer.y);
-                if (pDist < 175) {
-                    const pAlpha = (1 - pDist / 175) * 0.42;
-                    ctx.strokeStyle = `rgba(56, 189, 248, ${pAlpha})`;
-                    ctx.lineWidth = 1.0;
+                if (pDist < 220) {
+                    const pAlpha = (1 - pDist / 220) * 0.78;
+                    ctx.strokeStyle = `rgba(34, 211, 238, ${pAlpha})`;
+                    ctx.lineWidth = 1.5;
                     ctx.beginPath();
                     ctx.moveTo(a.x, a.y);
                     ctx.lineTo(pointer.x, pointer.y);
                     ctx.stroke();
                 }
 
-                ctx.fillStyle = 'rgba(165, 180, 252, 0.55)';
+                // Glowing neural node with soft halo
+                const glowAlpha = 0.72 + Math.sin(a.pulse) * 0.25;
+                ctx.fillStyle = `rgba(147, 197, 253, ${glowAlpha})`;
                 ctx.beginPath();
                 ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
                 ctx.fill();
@@ -966,3 +1085,8 @@ _motion_components.html(
     """,
     height=0,
 )
+
+from sidebar_ui import save_current_chat
+save_current_chat()
+from fluid_theme import apply_fluid_theme
+apply_fluid_theme()

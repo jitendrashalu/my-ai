@@ -221,6 +221,8 @@ class AIHarness:
     def plan_actions(self, prompt: str, has_docs: bool, has_image: bool, has_attachment: bool, history: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         p_low = prompt.lower().strip()
         clean_low = re.sub(r"^(please|can you|could you|hey my ai|my ai)[,\s]+", "", p_low).strip()
+        if (any(w in clean_low for w in ("generate image", "generate an image", "create image", "create an image", "make an image", "draw a ", "draw an ", "generate picture", "generate a picture", "create a photo", "make a wallpaper", "make img", "create img", "generate img")) or (re.search(r"(^|\b)(img|image|pic|picture|photo|wallpaper|sketch|illustration)\b", clean_low) and not any(q in clean_low for q in ("what is", "explain", "analyze", "describe", "diagnose", "identify", "disease", "plant", "leaf")))):
+            return {"intent": "image_generation", "tools": [("generate_image", {"prompt": prompt})], "use_rag": False, "use_web": False, "reasoning": ["Generate requested image"]}
         plan = {"intent": "chat", "tools": [], "use_rag": has_docs}
 
         if re.search(r"\b(send|schedule|write|draft)\b.{0,15}\b(email|mail)\b", clean_low) and "@" in prompt:
@@ -255,7 +257,7 @@ class AIHarness:
                 plan["tools"].append(("generate_image", {"prompt": prev_assistant[:500]}))
                 return plan
 
-        if any(w in clean_low for w in ("img", "image", "pic", "picture", "photo", "draw", "paint", "wallpaper", "sketch", "render")):
+        if (any(w in clean_low for w in ("generate image", "generate an image", "create image", "create an image", "make an image", "draw a ", "draw an ", "generate picture", "generate a picture", "create a photo", "make a wallpaper", "make img", "create img", "generate img")) or (re.search(r"(^|\b)(img|image|pic|picture|photo|wallpaper|sketch|illustration)\b", clean_low) and not any(q in clean_low for q in ("what is", "explain", "analyze", "describe", "diagnose", "identify", "disease", "plant", "leaf")))):
             plan["intent"] = "image_generation"
             plan["tools"].append(("generate_image", {"prompt": prompt}))
             return plan
@@ -482,8 +484,8 @@ class AIHarness:
             "Rules:\n"
             "- Deliver accurate, clear, well-structured answers using Markdown headings, bullet points, tables, and code blocks.\n"
             "- GROUNDED CITATIONS: Cite relevant Numbered Grounded Sources like [1] or [2] at the end of sentences using those facts. Never invent citation numbers.\n"
-            "- When analyzing a plant, leaf, or fruit image: provide a structured Plant Pathology Report with 1) Exact Plant & Disease Identification, 2) Visible Symptoms, 3) Immediate Treatment & Management, and 4) Prevention Tips.\n\n"
-            f"Reasoning Plan:\n{trace.reasoning_steps}\n\n"
+            + ("- When analyzing an uploaded plant, leaf, or fruit image: provide a structured Plant Pathology Report with 1) Exact Plant & Disease Identification, 2) Visible Symptoms, 3) Immediate Treatment & Management, and 4) Prevention Tips.\n\n" if any(w in prompt.lower() for w in ("plant", "leaf", "leaves", "tomato", "crop", "disease", "spot", "rot", "blight", "fungus", "diagnose", "pathology")) else "") +
+            f"Reasoning Plan:\n{trace.reasoning_steps}\n\n" + (f"{st.session_state.get('_active_mem_ctx', '')}\n\n" if "st" in globals() and st.session_state.get("_active_mem_ctx") else "") +
             f"Numbered Grounded Sources:\n{grounded_text if grounded_text else 'None (use parametric knowledge without fake citations)'}"
         )
 

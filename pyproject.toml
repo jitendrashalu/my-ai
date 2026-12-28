@@ -4,9 +4,13 @@ version = "0.1.0"
 requires-python = ">=3.15"
 dependencies = [
     "ddgs>=9.16.1",
+    "fpdf2>=2.9.0",
+    "gtts>=2.5.4",
     "mcp>=2.4.0",
     "numpy>=2.5.5",
     "ollama>=0.6.5",
     "pypdf>=7.4.2",
+    "python-dotenv>=1.2.5",
     "streamlit>=1.69.0",
+    "youtube-transcript-api>=1.2.6",
 ]

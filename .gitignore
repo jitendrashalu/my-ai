@@ -15,3 +15,7 @@ uploaded_audio/
 scheduled_tasks.sqlite
 
 users.db
+
+chats.db
+
+.env

@@ -1,0 +1,171 @@
+﻿import os
+import re
+import json
+import sqlite3
+import urllib.parse
+import urllib.request
+
+os.makedirs("dataset_knowledge", exist_ok=True)
+DATASET_DB = "dataset_knowledge/datasets.db"
+
+DATASETS_META = {
+    "openhermes": {
+        "hf_id": "teknium/OpenHermes-2.5",
+        "config": "default",
+        "split": "train",
+        "label": "OpenHermes 2.5 (Instruction & Reasoning)",
+    },
+    "codefeedback": {
+        "hf_id": "m-a-p/CodeFeedback-Filtered-Instruction",
+        "config": "default",
+        "split": "train",
+        "label": "CodeFeedback (Multi-Turn Coding & Debugging)",
+    },
+    "opencodereasoning": {
+        "hf_id": "nvidia/OpenCodeReasoning",
+        "config": "split_0",
+        "split": "train",
+        "label": "OpenCodeReasoning (Algorithmic Chain-of-Thought)",
+    },
+    "fineweb": {
+        "hf_id": "HuggingFaceFW/fineweb",
+        "config": "sample-10BT",
+        "split": "train",
+        "label": "FineWeb (High-Quality Web Knowledge)",
+    },
+}
+
+def init_dataset_db():
+    with sqlite3.connect(DATASET_DB) as conn:
+        conn.execute("""
+            CREATE VIRTUAL TABLE IF NOT EXISTS dataset_docs USING fts5(
+                source,
+                title,
+                content,
+                tokenize='porter unicode61'
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS dataset_stats (
+                source TEXT PRIMARY KEY,
+                row_count INTEGER DEFAULT 0
+            )
+        """)
+
+def _extract_row_text(source: str, row: dict) -> tuple[str, str]:
+    if source == "openhermes":
+        convs = row.get("conversations") or []
+        q = next((c.get("value", "") for c in convs if c.get("from") == "human"), "")
+        a = next((c.get("value", "") for c in convs if c.get("from") == "gpt"), "")
+        return q[:180], f"Prompt: {q[:500]}\nIdeal Response Pattern: {a[:1200]}"
+    elif source == "codefeedback":
+        q = str(row.get("query") or row.get("instruction") or "")
+        a = str(row.get("answer") or row.get("response") or "")
+        return q[:180], f"Coding Task: {q[:500]}\nVerified Solution: {a[:1300]}"
+    elif source == "opencodereasoning":
+        q = str(row.get("input") or row.get("problem") or "")
+        sol = str(row.get("solution") or row.get("output") or "")
+        return q[:180], f"Algorithm Problem: {q[:450]}\nStep-by-Step Reasoning & Code: {sol[:1400]}"
+    else:  # fineweb
+        txt = str(row.get("text") or "")
+        title = txt.splitlines()[0][:160] if txt else "FineWeb Reference"
+        return title, txt[:1600]
+
+def sync_dataset_slice(source: str, limit: int = 100) -> int:
+    """Streams limit rows from Hugging Face Datasets Server API into local FTS5 index (no huge downloads)."""
+    init_dataset_db()
+    meta = DATASETS_META.get(source)
+    if not meta:
+        return 0
+    url = (
+        f"https://huggingface.co?"
+        f"dataset={urllib.parse.quote(meta['hf_id'])}"
+        f"&config={urllib.parse.quote(meta['config'])}"
+        f"&split={urllib.parse.quote(meta['split'])}"
+        f"&offset=0&length={min(limit, 100)}"
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": "MY-AI-DatasetHub/1.0"})
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+
+    rows = payload.get("rows", [])
+    inserted = 0
+    with sqlite3.connect(DATASET_DB) as conn:
+        for item in rows:
+            r = item.get("row", {})
+            title, content = _extract_row_text(source, r)
+            if content.strip():
+                conn.execute(
+                    "INSERT INTO dataset_docs (source, title, content) VALUES (?, ?, ?)",
+                    (source, title, content),
+                )
+                inserted += 1
+        conn.execute(
+            "INSERT INTO dataset_stats (source, row_count) VALUES (?, ?) "
+            "ON CONFLICT(source) DO UPDATE SET row_count = row_count + excluded.row_count",
+            (source, inserted),
+        )
+    return inserted
+
+def ensure_seed_knowledge():
+    """Seeds lightweight built-in exemplars for all 4 datasets on first boot so routing works immediately."""
+    init_dataset_db()
+    with sqlite3.connect(DATASET_DB) as conn:
+        count = conn.execute("SELECT COUNT(*) FROM dataset_docs").fetchone()[0]
+        if count > 0:
+            return
+        seeds = [
+            ("opencodereasoning", "Algorithmic Optimization & Edge-Case Verification",
+             "Analyze time/space complexity first (aim for O(n) or O(n log n)). Check empty inputs, duplicates, and integer overflow before writing clean modular code."),
+            ("codefeedback", "Iterative Debugging & Root-Cause Code Refinement",
+             "Reproduce the exact traceback, isolate the failing state transition, apply the minimal targeted fix, and verify edge cases without breaking existing interfaces."),
+            ("openhermes", "Structured Multi-Domain Instruction Synthesis",
+             "Lead with the direct core answer, organize multi-step explanations into scannable sections with concrete examples, and avoid filler."),
+            ("fineweb", "Grounded Factual Web Knowledge Synthesis",
+             "Cross-verify technical claims, dates, and definitions against authoritative web corpus context and state clear caveats when data is uncertain."),
+        ]
+        conn.executemany("INSERT INTO dataset_docs (source, title, content) VALUES (?, ?, ?)", seeds)
+
+def route_and_retrieve(query: str, top_k: int = 2) -> tuple[str, str]:
+    """Selects the best specialist dataset (OpenCodeReasoning, CodeFeedback, OpenHermes, FineWeb) and retrieves context."""
+    ensure_seed_knowledge()
+    ql = query.lower()
+
+    if any(k in ql for k in ["algorithm", "dynamic programming", "time complexity", "leetcode", "optimize", "graph", "tree", "binary search", "math", "proof"]):
+        target = "opencodereasoning"
+    elif any(k in ql for k in ["code", "python", "bug", "error", "traceback", "function", "api", "sql", "javascript", "html", "css", "fix", "script"]):
+        target = "codefeedback"
+    elif any(k in ql for k in ["who is", "what is", "history", "when did", "capital", "science", "news", "define", "explain"]):
+        target = "fineweb"
+    else:
+        target = "openhermes"
+
+    tokens = [w for w in re.findall(r"[a-zA-Z0-9]{3,}", ql) if w not in {"the", "and", "for", "with", "how", "what", "this", "that"}]
+    fts_query = " OR ".join(tokens[:8])
+
+    matches = []
+    if fts_query:
+        try:
+            with sqlite3.connect(DATASET_DB) as conn:
+                matches = conn.execute(
+                    "SELECT title, content FROM dataset_docs WHERE source = ? AND dataset_docs MATCH ? LIMIT ?",
+                    (target, fts_query, top_k),
+                ).fetchall()
+                if not matches:
+                    matches = conn.execute(
+                        "SELECT title, content FROM dataset_docs WHERE dataset_docs MATCH ? LIMIT ?",
+                        (fts_query, top_k),
+                    ).fetchall()
+        except Exception:
+            matches = []
+
+    if not matches:
+        with sqlite3.connect(DATASET_DB) as conn:
+            matches = conn.execute(
+                "SELECT title, content FROM dataset_docs WHERE source = ? LIMIT 1",
+                (target,),
+            ).fetchall()
+
+    label = DATASETS_META[target]["label"]
+    context_block = "\n\n".join(f"[{label} | {t}]\n{c}" for t, c in matches)
+    return label, context_block
