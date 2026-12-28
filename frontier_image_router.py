@@ -30,6 +30,7 @@ def generate_cloudflare_flux(prompt: str, out_path: str):
             open(out_path, "wb").write(raw)
             return True, "Generated via Cloudflare FLUX.1-schnell"
     except Exception as e:
+        if "400" in str(e): return False, "Image blocked by Cloudflare safety filter. Please rephrase as a general product, poster, or educational illustration."
         return False, f"Cloudflare AI error: {e}"
 
 def route_image_generation(prompt: str, out_path: str):
