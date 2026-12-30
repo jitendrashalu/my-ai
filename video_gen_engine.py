@@ -18,9 +18,11 @@ def generate_ai_video(prompt: str) -> tuple[bool, str]:
     ]
     ts = int(time.time())
     frame_paths = [os.path.join(VID_DIR, f"vframe_{ts}_{i}.png") for i in range(4)]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-        futs = [ex.submit(generate_cloudflare_flux, scenes[i], frame_paths[i]) for i in range(4)]
-        results = [f.result() for f in futs]
+    results = []
+    for i in range(3):
+        results.append(generate_cloudflare_flux(scenes[i], frame_paths[i]))
+        time.sleep(1.2)
+    results.append(results[-1])
     valid_imgs = []
     for i, (ok, _) in enumerate(results):
         if ok and os.path.exists(frame_paths[i]):

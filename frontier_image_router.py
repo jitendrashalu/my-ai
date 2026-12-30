@@ -11,6 +11,22 @@ def _get_cf_creds():
     tok = (os.getenv("CLOUDFLARE_API_TOKEN") or os.getenv("CF_API_TOKEN") or "").strip()
     return aid, tok
 
+def _fallback_pollinations(prompt: str, out_path: str):
+    import urllib.parse
+    try:
+        enc = urllib.parse.quote((prompt or "cinematic scene")[:300])
+        purl = f"https://image.pollinations.ai/prompt/{enc}?width=768&height=432&nologo=true"
+        preq = urllib.request.Request(purl, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(preq, timeout=45) as presp:
+            pdata = presp.read()
+        if len(pdata) > 2000:
+            os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+            open(out_path, "wb").write(pdata)
+            return True, "Generated via Secondary FLUX Cloud"
+    except Exception as pe:
+        return False, f"Secondary image fallback error: {pe}"
+    return False, "Image generation temporarily busy."
+
 def generate_cloudflare_flux(prompt: str, out_path: str):
     aid, tok = _get_cf_creds()
     if not aid or not tok:
@@ -31,6 +47,7 @@ def generate_cloudflare_flux(prompt: str, out_path: str):
             return True, "Generated via Cloudflare FLUX.1-schnell"
     except Exception as e:
         if "400" in str(e): return False, "Image blocked by Cloudflare safety filter. Please rephrase as a general product, poster, or educational illustration."
+        if "429" in str(e): return _fallback_pollinations(prompt, out_path)
         return False, f"Cloudflare AI error: {e}"
 
 def route_image_generation(prompt: str, out_path: str):
