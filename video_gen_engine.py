@@ -21,7 +21,7 @@ def generate_ai_video(prompt: str) -> tuple[bool, str]:
     results = []
     for i in range(3):
         results.append(generate_cloudflare_flux(scenes[i], frame_paths[i]))
-        time.sleep(1.2)
+        time.sleep(2.5)
     results.append(results[-1])
     valid_imgs = []
     for i, (ok, _) in enumerate(results):
