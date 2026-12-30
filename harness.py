@@ -1,5 +1,5 @@
 from advanced_ai_stack import get_or_build_kv_prefix as _kv_prefix, vector_search_and_rerank as _vec_rerank, llm_judge_score as _llm_judge, stream_tokens_smoothly as _stream_toks
-﻿import os
+import os
 import re
 import sys
 import json
