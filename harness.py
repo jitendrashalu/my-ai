@@ -31,7 +31,8 @@ class _CloudSafeOllama:
             if m.get("role") in ("user", "assistant") and m.get("content"):
                 role = "user" if m["role"] == "user" else "model"
                 contents.append({"role": role, "parts": [{"text": str(m["content"])}]})
-        payload = {"contents": contents or [{"role": "user", "parts": [{"text": "Hello"}]}]}
+        sys_parts.insert(0, "Always provide comprehensive, deeply detailed, well-structured answers with clear headings, bullet points, practical examples, and thorough step-by-step explanations unless the user asks for a brief summary.")
+        payload = {"generationConfig": {"maxOutputTokens": 4096, "temperature": 0.7}, "contents": contents or [{"role": "user", "parts": [{"text": "Hello"}]}]}
         if sys_parts:
             payload["systemInstruction"] = {"parts": [{"text": chr(10).join(sys_parts)}]}
         last_err = ""
@@ -51,7 +52,7 @@ class _CloudSafeOllama:
         if cf_id and cf_tok:
             cf_url = f"https://api.cloudflare.com/client/v4/accounts/{cf_id}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
             cf_msgs = [{"role": m.get("role", "user"), "content": str(m.get("content", ""))} for m in (messages or []) if m.get("content")]
-            cf_req = _ureq.Request(cf_url, data=_json.dumps({"messages": cf_msgs}).encode("utf-8"), headers={"Authorization": f"Bearer {cf_tok}", "Content-Type": "application/json"}, method="POST")
+            cf_req = _ureq.Request(cf_url, data=_json.dumps({"messages": [{"role": "system", "content": "Always provide comprehensive, deeply detailed, well-structured answers with clear headings, bullet points, practical examples, and thorough step-by-step explanations unless the user asks for a brief summary."}] + cf_msgs, "max_tokens": 4096}).encode("utf-8"), headers={"Authorization": f"Bearer {cf_tok}", "Content-Type": "application/json"}, method="POST")
             try:
                 with _ureq.urlopen(cf_req, timeout=30) as cresp:
                     cdata = _json.loads(cresp.read().decode("utf-8"))
