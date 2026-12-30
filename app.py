@@ -1090,3 +1090,5 @@ from sidebar_ui import save_current_chat
 save_current_chat()
 from fluid_theme import apply_fluid_theme
 apply_fluid_theme()
+
+st.html("<script>try{localStorage.setItem("myai_last_visit",String(Date.now()));}catch(e){}</script>")

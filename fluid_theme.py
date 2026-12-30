@@ -145,4 +145,25 @@ def apply_fluid_theme():
         div[data-testid="stHorizontalBlock"]:first-of-type {{ flex-wrap: wrap !important; justify-content: center !important; gap: 6px !important; }}
         div[data-testid="stHorizontalBlock"]:first-of-type > div {{ flex: 1 1 45% !important; min-width: 45% !important; max-width: 48% !important; }}
     }}
+    
+    :root {{
+        --myai-bg: #040812;
+        --myai-glass: rgba(8, 15, 32, 0.86);
+        --myai-cyan: #22d3ee;
+        --myai-amber: #f59e0b;
+        --myai-text: #f8fafc;
+        --myai-radius: 13px;
+        --myai-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }}
+    [data-testid="stChatMessage"] {{
+        content-visibility: auto;
+        contain-intrinsic-size: 1px 140px;
+    }}
+    button, a[data-testid="stBaseLinkButton-secondary"] {{
+        transition: transform 0.14s var(--myai-ease), box-shadow 0.18s ease, border-color 0.18s ease !important;
+    }}
+    button:active, a[data-testid="stBaseLinkButton-secondary"]:active {{
+        transform: scale(0.96) !important;
+        box-shadow: 0 0 18px rgba(34, 211, 238, 0.45) !important;
+    }}
     </style>""", unsafe_allow_html=True)
