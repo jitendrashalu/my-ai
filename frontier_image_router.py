@@ -21,7 +21,7 @@ def _fallback_pollinations(prompt: str, out_path: str):
             pdata = presp.read()
         if len(pdata) > 2000:
             os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-            open(out_path, "wb").write(pdata)
+            import io as _io; from PIL import Image as _Im; _im = _Im.open(_io.BytesIO(pdata)).convert("RGB"); _im = _im.crop((0, 0, _im.width, max(64, _im.height - 32))); _im.save(out_path)
             return True, "Generated via Secondary FLUX Cloud"
     except Exception as pe:
         return False, f"Secondary image fallback error: {pe}"
