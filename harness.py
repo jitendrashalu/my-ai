@@ -304,6 +304,12 @@ class AIHarness:
         _is_ctx_img, _ctx_img_prompt = _res_ctx(prompt, history if "history" in locals() else [])
         if _is_ctx_img:
             return {"intent": "image_generation", "tools": [("generate_image", {"prompt": _ctx_img_prompt})], "use_rag": False, "use_web": False, "reasoning": ["Resolved multi-turn visual context"]}
+        import re as _vre
+        if _vre.search(r"\b(video|vid|vdo|vedio|reel|animation|movie)\b", prompt.lower()) and not any(q_w in prompt.lower() for q_w in ("youtube", "http", "summarize", "transcript")):
+            from video_gen_engine import generate_ai_video as _gen_vid
+            _vok, _vout = _gen_vid(prompt)
+            if _vok:
+                return {"intent": "video_generation", "tools": [], "use_rag": False, "use_web": False, "instant_reply": f"VIDEO_READY::{_vout}", "reasoning": ["Generated 4-scene cinematic AI MP4 video"]}
         p_low = prompt.lower().strip()
         clean_low = re.sub(r"^(please|can you|could you|hey my ai|my ai)[,\s]+", "", p_low).strip()
         if re.match(r"^(make|create|draw|paint|render|generate|show me)\s+(a\s+|an\s+)?(?!list|table|code|python|script|email|mail|pdf|plan|summary|note|notes|quiz|resume|essay)", clean_low):
