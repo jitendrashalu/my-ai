@@ -893,7 +893,17 @@ if prompt:
             full_reply += chunk["message"]["content"]
             placeholder.markdown(full_reply + " ●")
         full_reply, contract_fixes = harness.enforce_output_contract(full_reply, len(trace.citations))
-        placeholder.markdown(full_reply)
+        if full_reply.startswith("VIDEO_READY::"):
+            _vpath = full_reply.split("VIDEO_READY::", 1)[1].strip()
+            placeholder.empty()
+            full_reply = f"Generated AI Video for: *{prompt}*"
+            if os.path.exists(_vpath):
+                trace.generated_image = _vpath
+                st.image(_vpath, use_container_width=True) if _vpath.endswith(".webp") else st.video(_vpath)
+                with open(_vpath, "rb") as _vf:
+                    st.download_button("Download Video", data=_vf.read(), file_name=os.path.basename(_vpath), mime="image/webp" if _vpath.endswith(".webp") else "video/mp4", key=f"dl_vid_{os.path.basename(_vpath)}")
+        else:
+            placeholder.markdown(full_reply)
 
     if trace.citations:
         if False:  # Hidden RAG Sources UI
