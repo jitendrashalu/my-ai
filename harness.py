@@ -449,7 +449,7 @@ class AIHarness:
         if _vre2.search(r"\b(video|vid|vdo|vedio|reel|animation|movie)\b", (prompt or "").lower()) and not any(w in (prompt or "").lower() for w in ("youtube", "http", "summarize", "transcript")):
             from video_gen_engine import generate_ai_video as _gvid2
             _vok2, _vout2 = _gvid2(prompt)
-            _tr = ExecutionTrace(intent="video_generation", routed_model="myai-video-engine")
+            import types as _tp; _tr = _tp.SimpleNamespace(intent="video_generation", routed_model="myai-video-engine", retrieved_docs=[], tool_outputs={}, generated_image=None, reasoning=["Generated AI video"], latency_ms=0)
             _msg = f"VIDEO_READY::{_vout2}" if _vok2 else f"Video generation notice: {_vout2}"
             def _vstream():
                 yield {"message": {"content": _msg}}
