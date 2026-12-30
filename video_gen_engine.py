@@ -13,8 +13,8 @@ def generate_ai_video(prompt: str) -> tuple[bool, str]:
     scenes = [
         f"Wide establishing shot of {subj}, cinematic lighting, 4k ultra detailed",
         f"Dynamic medium action shot of {subj}, dramatic motion, sharp focus",
-        f"Close-up detailed angle of {subj}, vivid colors, film grain",
-        f"Epic finale panoramic view of {subj}, golden hour lighting, masterpiece"
+        f"Close-up detailed angle of {subj}, vivid colors, film look",
+        f"Epic finale panoramic view of {subj}, golden lighting, masterpiece"
     ]
     ts = int(time.time())
     frame_paths = [os.path.join(VID_DIR, f"vframe_{ts}_{i}.png") for i in range(4)]
@@ -24,32 +24,39 @@ def generate_ai_video(prompt: str) -> tuple[bool, str]:
     valid_imgs = []
     for i, (ok, _) in enumerate(results):
         if ok and os.path.exists(frame_paths[i]):
-            valid_imgs.append(Image.open(frame_paths[i]).convert("RGB").resize((768, 432)))
+            valid_imgs.append(Image.open(frame_paths[i]).convert("RGB").resize((640, 360)))
     if not valid_imgs:
-        return False, results[0][1] if results else "Video frame generation failed."
+        return False, results[0][1] if results else "Cloudflare image generator returned no frames."
     while len(valid_imgs) < 4:
         valid_imgs.append(valid_imgs[-1])
+    arrays = [np.asarray(im, dtype=np.float32) for im in valid_imgs]
+    pil_frames = []
+    for idx in range(len(arrays)):
+        curr = arrays[idx]
+        nxt = arrays[(idx + 1) % len(arrays)]
+        for f in range(18):
+            zoom = 1.0 + (0.06 * (f / 18.0))
+            zh, zw = int(360 / zoom), int(640 / zoom)
+            y0, x0 = (360 - zh) // 2, (640 - zw) // 2
+            cropped = Image.fromarray(curr[y0:y0+zh, x0:x0+zw].astype(np.uint8)).resize((640, 360), Image.BILINEAR)
+            frame_arr = np.asarray(cropped, dtype=np.float32)
+            if f >= 12:
+                alpha = (f - 12) / 6.0
+                frame_arr = (1.0 - alpha) * frame_arr + alpha * nxt
+            pil_frames.append(Image.fromarray(np.clip(frame_arr, 0, 255).astype(np.uint8)))
     try:
         import cv2
-        out_mp4 = os.path.join(VID_DIR, f"myai_video_{ts}.mp4")
-        fps = 24
-        writer = cv2.VideoWriter(out_mp4, cv2.VideoWriter_fourcc(*"mp4v"), fps, (768, 432))
-        arrays = [np.asarray(im, dtype=np.float32) for im in valid_imgs]
-        for idx in range(len(arrays)):
-            curr = arrays[idx]
-            nxt = arrays[(idx + 1) % len(arrays)]
-            for f in range(36):
-                zoom = 1.0 + (0.06 * (f / 36.0))
-                zh, zw = int(432 / zoom), int(768 / zoom)
-                y0, x0 = (432 - zh) // 2, (768 - zw) // 2
-                cropped = Image.fromarray(curr[y0:y0+zh, x0:x0+zw].astype(np.uint8)).resize((768, 432), Image.BILINEAR)
-                frame_arr = np.asarray(cropped, dtype=np.float32)
-                if f >= 24:
-                    alpha = (f - 24) / 12.0
-                    frame_arr = (1.0 - alpha) * frame_arr + alpha * nxt
-                bgr = cv2.cvtColor(np.clip(frame_arr, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
-                writer.write(bgr)
-        writer.release()
-        return True, out_mp4
-    except Exception as e:
-        return False, f"Video encoder error: {e}"
+        for ext, fourcc_str in ((".webm", "VP80"), (".mp4", "avc1"), (".mp4", "mp4v")):
+            out_vid = os.path.join(VID_DIR, f"myai_video_{ts}{ext}")
+            writer = cv2.VideoWriter(out_vid, cv2.VideoWriter_fourcc(*fourcc_str), 15.0, (640, 360))
+            if writer.isOpened():
+                for pf in pil_frames:
+                    writer.write(cv2.cvtColor(np.asarray(pf), cv2.COLOR_RGB2BGR))
+                writer.release()
+                if os.path.exists(out_vid) and os.path.getsize(out_vid) > 2048:
+                    return True, out_vid
+    except Exception:
+        pass
+    out_webp = os.path.join(VID_DIR, f"myai_video_{ts}.webp")
+    pil_frames[0].save(out_webp, save_all=True, append_images=pil_frames[1:], duration=65, loop=0)
+    return True, out_webp

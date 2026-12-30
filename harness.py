@@ -308,8 +308,7 @@ class AIHarness:
         if _vre.search(r"\b(video|vid|vdo|vedio|reel|animation|movie)\b", prompt.lower()) and not any(q_w in prompt.lower() for q_w in ("youtube", "http", "summarize", "transcript")):
             from video_gen_engine import generate_ai_video as _gen_vid
             _vok, _vout = _gen_vid(prompt)
-            if _vok:
-                return {"intent": "video_generation", "tools": [], "use_rag": False, "use_web": False, "instant_reply": f"VIDEO_READY::{_vout}", "reasoning": ["Generated 4-scene cinematic AI MP4 video"]}
+            return {"intent": "video_generation", "tools": [], "use_rag": False, "use_web": False, "instant_reply": (f"VIDEO_READY::{_vout}" if _vok else f"Video generation notice: {_vout}"), "reasoning": ["Video Generation Engine"]}
         p_low = prompt.lower().strip()
         clean_low = re.sub(r"^(please|can you|could you|hey my ai|my ai)[,\s]+", "", p_low).strip()
         if re.match(r"^(make|create|draw|paint|render|generate|show me)\s+(a\s+|an\s+)?(?!list|table|code|python|script|email|mail|pdf|plan|summary|note|notes|quiz|resume|essay)", clean_low):
