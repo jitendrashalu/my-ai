@@ -439,6 +439,16 @@ class AIHarness:
     def run_pipeline(
         self,
         prompt: str,
+        import re as _vre2
+        if _vre2.search(r"\b(video|vid|vdo|vedio|reel|animation|movie)\b", (prompt or "").lower()) and not any(w in (prompt or "").lower() for w in ("youtube", "http", "summarize", "transcript")):
+            from video_gen_engine import generate_ai_video as _gvid2
+            _vok2, _vout2 = _gvid2(prompt)
+            _tr = ExecutionTrace(intent="video_generation", routed_model="myai-video-engine")
+            _msg = f"VIDEO_READY::{_vout2}" if _vok2 else f"Video generation notice: {_vout2}"
+            def _vstream():
+                yield {"message": {"content": _msg}}
+            return _tr, _vstream()
+
         history: List[Dict[str, Any]],
         rag_retriever_fn,
         attachment_context: str = "",
