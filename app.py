@@ -645,6 +645,18 @@ with nav_ag:
                     st.download_button("Download PDF File", data=pf.read(), file_name=os.path.basename(out_pdf), mime="application/pdf", use_container_width=True)
 
         with t_voice:
+            from parakeet_ctc_asr import transcribe_parakeet_ctc as _pk_asr
+            _pk_aud = st.audio_input("NVIDIA Parakeet CTC Fast Voice Input", key="pk_ctc_mic")
+            if _pk_aud is not None:
+                _pk_txt, _pk_meta = _pk_asr(_pk_aud.getvalue())
+                if _pk_txt:
+                    st.caption(_pk_meta)
+                    st.success(_pk_txt)
+                    if st.button("Send Voice to Chat", key="pk_send_btn"):
+                        st.session_state.messages.append({"role": "user", "content": _pk_txt})
+                        st.rerun()
+                else:
+                    st.warning(_pk_meta)
             mic_audio = st.audio_input("Record Voice Prompt", key="ag_mic")
             if mic_audio is not None:
                 if st.button("🗣️ Send Voice to AI", key="ag_mic_send", use_container_width=True, type="primary"):
