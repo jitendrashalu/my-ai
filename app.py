@@ -682,7 +682,7 @@ with nav_ag:
                 if c_a.button("Animate (Wan 2.2 I2V)", key="wan22_go"):
                     _wok, _wout = _wan_i2v(_i2v_up.getvalue(), _mot)
                     if _wok and os.path.exists(_wout):
-                        _ = st.image(_wout, use_container_width=True) if _wout.endswith(".webp") else st.video(_wout)
+                        st.video(_wout)
                 if c_b.button("Neural Vision Scan", key="vnn_go"):
                     _ir = _vnn_img(_i2v_up.getvalue())
                     st.markdown(_ir["summary"])
@@ -926,7 +926,7 @@ if prompt:
             full_reply = f"Generated AI Video for: *{prompt}*"
             if os.path.exists(_vpath):
                 trace.generated_image = _vpath
-                _ = st.image(_vpath, use_container_width=True) if _vpath.endswith(".webp") else st.video(_vpath)
+                st.video(_vpath)
                 with open(_vpath, "rb") as _vf:
                     st.download_button("Download Video", data=_vf.read(), file_name=os.path.basename(_vpath), mime="image/webp" if _vpath.endswith(".webp") else "video/mp4", key=f"dl_vid_{os.path.basename(_vpath)}")
         else:

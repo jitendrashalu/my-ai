@@ -46,17 +46,15 @@ def generate_ai_video(prompt: str) -> tuple[bool, str]:
                 alpha = (f - 12) / 6.0
                 frame_arr = (1.0 - alpha) * frame_arr + alpha * nxt
             pil_frames.append(Image.fromarray(np.clip(frame_arr, 0, 255).astype(np.uint8)))
+    out_mp4 = os.path.join(VID_DIR, f"myai_video_{ts}.mp4")
     try:
-        import cv2
-        for ext, fourcc_str in ((".webm", "VP80"), (".mp4", "avc1"), (".mp4", "mp4v")):
-            out_vid = os.path.join(VID_DIR, f"myai_video_{ts}{ext}")
-            writer = cv2.VideoWriter(out_vid, cv2.VideoWriter_fourcc(*fourcc_str), 15.0, (640, 360))
-            if writer.isOpened():
-                for pf in pil_frames:
-                    writer.write(cv2.cvtColor(np.asarray(pf), cv2.COLOR_RGB2BGR))
-                writer.release()
-                if os.path.exists(out_vid) and os.path.getsize(out_vid) > 2048:
-                    return True, out_vid
+        import imageio.v2 as iio
+        writer = iio.get_writer(out_mp4, fps=15, codec="libx264", pixelformat="yuv420p")
+        for pf in pil_frames:
+            writer.append_data(np.asarray(pf))
+        writer.close()
+        if os.path.exists(out_mp4) and os.path.getsize(out_mp4) > 2048:
+            return True, out_mp4
     except Exception:
         pass
     out_webp = os.path.join(VID_DIR, f"myai_video_{ts}.webp")
@@ -98,6 +96,13 @@ def generate_wan22_image_to_video(image_bytes: bytes, motion_prompt: str = "cine
         y0, x0 = (360 - zh) // 2, (640 - zw) // 2
         cr = Image.fromarray(arr[y0:y0+zh, x0:x0+zw].astype(np.uint8)).resize((640, 360), Image.BILINEAR)
         frames.append(cr)
-    out_webp = os.path.join(VID_DIR, f"wan22_i2v_{ts}.webp")
-    frames[0].save(out_webp, save_all=True, append_images=frames[1:], duration=60, loop=0)
-    return True, out_webp
+    try:
+        import imageio.v2 as iio
+        w2 = iio.get_writer(out_mp4, fps=15, codec="libx264", pixelformat="yuv420p")
+        for fr in frames: w2.append_data(np.asarray(fr))
+        w2.close()
+        return True, out_mp4
+    except Exception:
+        out_webp = os.path.join(VID_DIR, f"wan22_i2v_{ts}.webp")
+        frames[0].save(out_webp, save_all=True, append_images=frames[1:], duration=60, loop=0)
+        return True, out_webp
