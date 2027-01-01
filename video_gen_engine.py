@@ -47,19 +47,14 @@ def generate_ai_video(prompt: str) -> tuple[bool, str]:
                 frame_arr = (1.0 - alpha) * frame_arr + alpha * nxt
             pil_frames.append(Image.fromarray(np.clip(frame_arr, 0, 255).astype(np.uint8)))
     out_mp4 = os.path.join(VID_DIR, f"myai_video_{ts}.mp4")
-    try:
-        import imageio.v2 as iio
-        writer = iio.get_writer(out_mp4, fps=15, codec="libx264", pixelformat="yuv420p")
-        for pf in pil_frames:
-            writer.append_data(np.asarray(pf))
-        writer.close()
-        if os.path.exists(out_mp4) and os.path.getsize(out_mp4) > 2048:
-            return True, out_mp4
-    except Exception:
-        pass
-    out_webp = os.path.join(VID_DIR, f"myai_video_{ts}.webp")
-    pil_frames[0].save(out_webp, save_all=True, append_images=pil_frames[1:], duration=65, loop=0)
-    return True, out_webp
+    import imageio_ffmpeg
+    w, h = 640, 352
+    writer = imageio_ffmpeg.write_frames(out_mp4, (w, h), fps=15, codec="libx264", pix_fmt_out="yuv420p")
+    writer.send(None)
+    for pf in pil_frames:
+        writer.send(np.asarray(pf.resize((w, h))).tobytes())
+    writer.close()
+    return True, out_mp4
 
 def generate_wan22_image_to_video(image_bytes: bytes, motion_prompt: str = "cinematic camera motion") -> tuple[bool, str]:
     import base64

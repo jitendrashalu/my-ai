@@ -767,7 +767,7 @@ if st.session_state.active_page == "home":
     for idx, msg in enumerate(st.session_state.messages):
         with st.chat_message(msg["role"]):
             if msg.get("image_path") and os.path.exists(msg["image_path"]):
-                st.image(msg["image_path"], use_container_width=True)
+                st.video(msg["image_path"]) if str(msg.get("image_path", "")).endswith(".mp4") else st.image(msg["image_path"], use_container_width=True)
                 continue
                 with open(msg["image_path"], "rb") as img_f:
                     st.download_button("⬇️ Download 4K PNG", data=img_f.read(), file_name=os.path.basename(msg["image_path"]), mime="image/png", key=f"dl_{id(msg)}_{os.path.basename(msg['image_path'])}")
