@@ -8,7 +8,7 @@ VID_DIR = os.path.join(BASE_DIR, "agent_outputs")
 os.makedirs(VID_DIR, exist_ok=True)
 
 def generate_ai_video(prompt: str) -> tuple[bool, str]:
-    clean = re.sub(r"^(please\s+|can you\s+|could you\s+)?(make|create|generate|render|build)\s+(a\s+|an\s+)?(video|vid|vdo|vedio|reel|clip|animation|movie)\s*(of\s+|about\s+|on\s+)?", "", (prompt or "").strip(), flags=re.I).strip()
+    clean = re.sub(r"^(please\s+|can you\s+|could you\s+)?(make|mske|mak|create|generate|render|build)\s+(a\s+|an\s+)?(video|vid|vdo|vedio|reel|clip|animation|movie)\s*(of\s+|about\s+|on\s+)?", "", (prompt or "").strip(), flags=re.I).strip()
     subj = clean or (prompt or "cinematic scene").strip()
     scenes = [
         f"Wide establishing shot of {subj}, cinematic lighting, 4k ultra detailed",
