@@ -24,6 +24,12 @@ class _CloudSafeOllama:
         return os.getenv("GEMINI_API_KEY", "").strip()
 
     def _gemini_reply(self, messages):
+        from system_prompt_router import route_system_and_cache as _rt_sys
+        _lu0 = next((str(m.get("content", "")) for m in reversed(messages or []) if m.get("role") == "user"), "")
+        _sc_res = _rt_sys(_lu0, is_followup=(len(messages or []) > 2))
+        if _sc_res.get("cached_reply"):
+            return _sc_res["cached_reply"]
+        messages = [{"role": "system", "content": _sc_res["system_prompt"]}] + [m for m in (messages or []) if m.get("role") != "system"]
         from frontier_models_router import route_frontier_model as _rt_front
         _lu = next((str(m.get("content", "")) for m in reversed(messages or []) if m.get("role") == "user"), "")
         _fok, _frep = _rt_front(_lu, messages)
