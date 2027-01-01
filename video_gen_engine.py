@@ -47,14 +47,21 @@ def generate_ai_video(prompt: str) -> tuple[bool, str]:
                 frame_arr = (1.0 - alpha) * frame_arr + alpha * nxt
             pil_frames.append(Image.fromarray(np.clip(frame_arr, 0, 255).astype(np.uint8)))
     out_mp4 = os.path.join(VID_DIR, f"myai_video_{ts}.mp4")
-    import imageio_ffmpeg
-    w, h = 640, 352
-    writer = imageio_ffmpeg.write_frames(out_mp4, (w, h), fps=15, codec="libx264", pix_fmt_out="yuv420p")
-    writer.send(None)
-    for pf in pil_frames:
-        writer.send(np.asarray(pf.resize((w, h))).tobytes())
-    writer.close()
-    return True, out_mp4
+    import subprocess, shutil
+    ff = shutil.which("ffmpeg")
+    if ff:
+        w, h = 640, 352
+        cmd = [ff, "-y", "-f", "rawvideo", "-vcodec", "rawvideo", "-s", f"{w}x{h}", "-pix_fmt", "rgb24", "-r", "15", "-i", "-", "-an", "-vcodec", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out_mp4]
+        p_ff = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for pf in pil_frames:
+            p_ff.stdin.write(np.asarray(pf.resize((w, h))).tobytes())
+        p_ff.stdin.close()
+        p_ff.wait(timeout=30)
+        if os.path.exists(out_mp4) and os.path.getsize(out_mp4) > 2048:
+            return True, out_mp4
+    out_webp = os.path.join(VID_DIR, f"myai_video_{ts}.webp")
+    pil_frames[0].save(out_webp, save_all=True, append_images=pil_frames[1:], duration=65, loop=0)
+    return True, out_webp
 
 def generate_wan22_image_to_video(image_bytes: bytes, motion_prompt: str = "cinematic camera motion") -> tuple[bool, str]:
     import base64
