@@ -24,6 +24,10 @@ class _CloudSafeOllama:
         return os.getenv("GEMINI_API_KEY", "").strip()
 
     def _gemini_reply(self, messages):
+        from frontier_models_router import route_frontier_model as _rt_front
+        _lu = next((str(m.get("content", "")) for m in reversed(messages or []) if m.get("role") == "user"), "")
+        _fok, _frep = _rt_front(_lu, messages)
+        if _fok: return _frep
         from canary_qwen_router import should_route_canary_qwen as _use_qwen, call_canary_qwen_cloud as _call_qwen
         _last_u = next((str(m.get("content", "")) for m in reversed(messages or []) if m.get("role") == "user"), "")
         if _use_qwen(_last_u):
