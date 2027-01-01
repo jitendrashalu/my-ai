@@ -461,6 +461,20 @@ class AIHarness:
         attached_image_path: Optional[str] = None,
         enable_reasoning: bool = True
     ):
+        try:
+            import streamlit as _st_rb
+            from rbac_oauth import check_rbac_access as _chk_rb
+            _u_rb = _st_rb.session_state.get("current_user")
+            _act_rb = "video" if any(w in (prompt or "").lower() for w in ("video", "vid", "vdo", "vedio", "reel", "animation")) else ("frontier" if any(w in (prompt or "").lower() for w in ("nemotron", "hydra", "mistral", "qwen")) else "chat")
+            _ok_rb, _role_rb, _msg_rb = _chk_rb(_u_rb, _act_rb, str(_st_rb.session_state.get("guest_session_uid", "anon")))
+            if not _ok_rb:
+                import types as _tp_rb
+                _tr_rb = _tp_rb.SimpleNamespace(intent="rbac_denied", routed_model=f"rbac-{_role_rb}", retrieved_docs=[], tool_outputs={}, citations=[], sanitized_hits=0, generated_image=None, reasoning=[_msg_rb], latency_ms=0)
+                def _rb_stream():
+                    yield {"message": {"content": _msg_rb}}
+                return _tr_rb, _rb_stream()
+        except Exception:
+            pass
         import re as _vre2
         if _vre2.search(r"\b(video|vid|vdo|vedio|reel|animation|movie)\b", (prompt or "").lower()) and not any(w in (prompt or "").lower() for w in ("youtube", "http", "summarize", "transcript")):
             from video_gen_engine import generate_ai_video as _gvid2
