@@ -24,6 +24,12 @@ class _CloudSafeOllama:
         return os.getenv("GEMINI_API_KEY", "").strip()
 
     def _gemini_reply(self, messages):
+        from canary_qwen_router import should_route_canary_qwen as _use_qwen, call_canary_qwen_cloud as _call_qwen
+        _last_u = next((str(m.get("content", "")) for m in reversed(messages or []) if m.get("role") == "user"), "")
+        if _use_qwen(_last_u):
+            _qok, _qrep = _call_qwen(messages, "Always provide comprehensive, deeply detailed, well-structured answers.")
+            if _qok:
+                return _qrep
         import time as _tm
         gkey = self._gemini_key()
         sys_parts = [m["content"] for m in (messages or []) if m.get("role") == "system" and m.get("content")]
