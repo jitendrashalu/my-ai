@@ -611,7 +611,7 @@ with nav_ag:
             transcribe_voice_note,
             github_repo_inspector,
         )
-        t_code, t_yt, t_pdf, t_voice, t_gh = st.tabs(["🐍 Python", "🎬 YouTube", "📄 PDF", "🎙️ Voice", "🐙 Repo/PR"])
+        t_code, t_yt, t_pdf, t_voice, t_gh, t_vid = st.tabs(["🐍 Python", "🎬 YouTube", "📄 PDF", "🎙️ Voice", "🐙 Repo/PR", "🎞️ Wan 2.2 Studio"])
 
         with t_code:
             py_in = st.text_area("Sandboxed Python Code", value="import math" + chr(10) + "print('2^16 =', 2**16)", height=95, key="ag_py_code")
@@ -672,6 +672,21 @@ with nav_ag:
                 else:
                     st.error(mp3_or_err)
 
+        with t_vid:
+            from video_gen_engine import generate_wan22_image_to_video as _wan_i2v
+            from vision_nn_engine import analyze_image_neural_net as _vnn_img
+            _i2v_up = st.file_uploader("Upload Image for Wan 2.2 I2V & Vision NN", type=["png", "jpg", "jpeg", "webp"], key="wan22_up")
+            if _i2v_up is not None:
+                _mot = st.text_input("Motion Prompt", value="Smooth cinematic motion, dynamic camera", key="wan22_mot")
+                c_a, c_b = st.columns(2)
+                if c_a.button("Animate (Wan 2.2 I2V)", key="wan22_go"):
+                    _wok, _wout = _wan_i2v(_i2v_up.getvalue(), _mot)
+                    if _wok and os.path.exists(_wout):
+                        _ = st.image(_wout, use_container_width=True) if _wout.endswith(".webp") else st.video(_wout)
+                if c_b.button("Neural Vision Scan", key="vnn_go"):
+                    _ir = _vnn_img(_i2v_up.getvalue())
+                    st.markdown(_ir["summary"])
+                    st.image([_ir["edge_map"], _ir["attn_map"]], caption=["Conv2D Edges", "ViT Attention"], width=220)
         with t_gh:
             repo_in = st.text_input("GitHub Repository", value="jitendrashalu/my-ai", key="ag_gh_repo")
             if st.button("🔍 Inspect Repo & PRs", key="ag_gh_go", use_container_width=True, type="primary"):
