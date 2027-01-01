@@ -62,3 +62,42 @@ def generate_ai_video(prompt: str) -> tuple[bool, str]:
     out_webp = os.path.join(VID_DIR, f"myai_video_{ts}.webp")
     pil_frames[0].save(out_webp, save_all=True, append_images=pil_frames[1:], duration=65, loop=0)
     return True, out_webp
+
+def generate_wan22_image_to_video(image_bytes: bytes, motion_prompt: str = "cinematic camera motion") -> tuple[bool, str]:
+    import base64
+    ts = int(time.time())
+    out_mp4 = os.path.join(VID_DIR, f"wan22_i2v_{ts}.mp4")
+    tok = os.getenv("HF_TOKEN", "").strip()
+    if not tok:
+        try:
+            import streamlit as st
+            tok = str(st.secrets.get("HF_TOKEN", "")).strip()
+        except Exception:
+            pass
+    if tok:
+        b64_img = base64.b64encode(image_bytes).decode("utf-8")
+        for mdl in ("Wan-AI/Wan2.2-I2V-A14B", "Wan-AI/Wan2.2-I2V-14B"):
+            url = f"https://router.huggingface.co/hf-inference/models/{mdl}"
+            payload = {"inputs": b64_img, "parameters": {"prompt": motion_prompt}}
+            req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=90) as resp:
+                    vdata = resp.read()
+                if len(vdata) > 10000:
+                    open(out_mp4, "wb").write(vdata)
+                    return True, out_mp4
+            except Exception:
+                continue
+    import io as _io
+    im = Image.open(_io.BytesIO(image_bytes)).convert("RGB").resize((640, 360))
+    arr = np.asarray(im, dtype=np.float32)
+    frames = []
+    for f in range(24):
+        z = 1.0 + (0.08 * (f / 24.0))
+        zh, zw = int(360 / z), int(640 / z)
+        y0, x0 = (360 - zh) // 2, (640 - zw) // 2
+        cr = Image.fromarray(arr[y0:y0+zh, x0:x0+zw].astype(np.uint8)).resize((640, 360), Image.BILINEAR)
+        frames.append(cr)
+    out_webp = os.path.join(VID_DIR, f"wan22_i2v_{ts}.webp")
+    frames[0].save(out_webp, save_all=True, append_images=frames[1:], duration=60, loop=0)
+    return True, out_webp
